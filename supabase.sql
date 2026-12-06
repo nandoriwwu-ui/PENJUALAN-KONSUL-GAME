@@ -1,184 +1,191 @@
--- ============================================================
--- GAMESTORE - DATABASE SUPABASE
--- Jalankan sekali pada project Supabase baru melalui SQL Editor.
--- ============================================================
+-- ============================================
+-- DATA AWAL GAMESTORE
+-- 6 PRODUK, TOTAL STOK AKHIR 399 UNIT
+-- 3 TRANSAKSI, RIWAYAT DAN LAPORAN PENJUALAN
+-- ============================================
 
-create extension if not exists pgcrypto;
+DO $$
+DECLARE
+    v_user_id UUID;
+    v_t1 UUID;
+    v_t2 UUID;
+    v_t3 UUID;
+BEGIN
 
--- 1. TABEL PRODUK
-create table if not exists public.products (
-  id uuid primary key default gen_random_uuid(),
-  name text not null check (length(trim(name)) > 0),
-  category text not null default 'Lainnya',
-  price numeric(14,2) not null check (price >= 0),
-  stock integer not null default 0 check (stock >= 0),
-  description text not null default '',
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
+    SELECT id INTO v_user_id
+    FROM auth.users
+    WHERE lower(email) = lower('marioriwu4@gmail.com')
+    LIMIT 1;
 
--- 2. TABEL TRANSAKSI
-create table if not exists public.transactions (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users(id) on delete restrict,
-  customer_name text not null default 'Pelanggan umum',
-  payment_method text not null check (payment_method in ('Tunai','Transfer','QRIS')),
-  total numeric(14,2) not null default 0 check (total >= 0),
-  created_at timestamptz not null default now()
-);
+    IF v_user_id IS NULL THEN
+        RAISE EXCEPTION 'Akun administrator belum ditemukan di Supabase Auth';
+    END IF;
 
--- 3. TABEL RINCIAN TRANSAKSI
-create table if not exists public.transaction_items (
-  id uuid primary key default gen_random_uuid(),
-  transaction_id uuid not null references public.transactions(id) on delete cascade,
-  product_id uuid references public.products(id) on delete set null,
-  product_name text not null,
-  price numeric(14,2) not null check (price >= 0),
-  quantity integer not null check (quantity > 0),
-  subtotal numeric(14,2) not null check (subtotal >= 0)
-);
+    IF EXISTS (
+        SELECT 1 FROM public.products
+        WHERE name IN ('PS1','PS2','PS3','PS4','PS5','Nintendo Switch')
+    ) THEN
+        RAISE EXCEPTION 'Data GameStore sudah ada. Hindari memasukkan data dua kali.';
+    END IF;
 
-create index if not exists products_name_idx on public.products(name);
-create index if not exists transactions_user_created_idx on public.transactions(user_id, created_at desc);
-create index if not exists transaction_items_transaction_idx on public.transaction_items(transaction_id);
+    -- ============================================
+    -- 1. DATA BARANG
+    -- Stok awal 420 unit
+    -- ============================================
 
--- 4. ROW LEVEL SECURITY
-alter table public.products enable row level security;
-alter table public.transactions enable row level security;
-alter table public.transaction_items enable row level security;
+    INSERT INTO public.products
+    (name, category, price, stock, description)
+    VALUES
+    ('PS1', 'Konsol Game', 3500000, 84, 'PlayStation 1'),
+    ('PS2', 'Konsol Game', 4200000, 84, 'PlayStation 2'),
+    ('PS3', 'Konsol Game', 5000000, 84, 'PlayStation 3'),
+    ('PS4', 'Konsol Game', 6200000, 84, 'PlayStation 4'),
+    ('PS5', 'Konsol Game', 7500000, 84, 'PlayStation 5'),
+    ('Nintendo Switch', 'Konsol Game', 4500000, 0, 'Nintendo Switch');
 
-drop policy if exists "products_select_authenticated" on public.products;
-create policy "products_select_authenticated"
-on public.products for select to authenticated using (true);
+    -- ============================================
+    -- 2. TRANSAKSI PERTAMA
+    -- Pelanggan: Andi Pratama
+    -- ============================================
 
-drop policy if exists "products_insert_authenticated" on public.products;
-create policy "products_insert_authenticated"
-on public.products for insert to authenticated with check (true);
+    INSERT INTO public.transactions
+    (user_id, customer_name, payment_method, total, created_at)
+    VALUES
+    (v_user_id, 'Andi Pratama', 'Transfer', 32600000,
+     NOW() - INTERVAL '3 days')
+    RETURNING id INTO v_t1;
 
-drop policy if exists "products_update_authenticated" on public.products;
-create policy "products_update_authenticated"
-on public.products for update to authenticated using (true) with check (true);
+    INSERT INTO public.transaction_items
+    (transaction_id, product_id, product_name, price, quantity, subtotal)
+    SELECT v_t1, id, name, price, 4, price * 4
+    FROM public.products WHERE name = 'PS1';
 
-drop policy if exists "products_delete_authenticated" on public.products;
-create policy "products_delete_authenticated"
-on public.products for delete to authenticated using (true);
+    INSERT INTO public.transaction_items
+    (transaction_id, product_id, product_name, price, quantity, subtotal)
+    SELECT v_t1, id, name, price, 3, price * 3
+    FROM public.products WHERE name = 'PS4';
 
-drop policy if exists "transactions_select_own" on public.transactions;
-create policy "transactions_select_own"
-on public.transactions for select to authenticated using (auth.uid() = user_id);
+    -- ============================================
+    -- 3. TRANSAKSI KEDUA
+    -- Pelanggan: Budi Santoso
+    -- ============================================
 
-drop policy if exists "transaction_items_select_own" on public.transaction_items;
-create policy "transaction_items_select_own"
-on public.transaction_items for select to authenticated
-using (
-  exists (
-    select 1 from public.transactions t
-    where t.id = transaction_id and t.user_id = auth.uid()
-  )
-);
+    INSERT INTO public.transactions
+    (user_id, customer_name, payment_method, total, created_at)
+    VALUES
+    (v_user_id, 'Budi Santoso', 'Tunai', 46800000,
+     NOW() - INTERVAL '2 days')
+    RETURNING id INTO v_t2;
 
--- 5. FUNGSI TRANSAKSI AMAN
--- Memvalidasi stok, mengunci baris produk, mencatat transaksi dan detail,
--- serta mengurangi stok dalam satu transaksi database.
-create or replace function public.create_sale(
-  p_customer_name text,
-  p_payment_method text,
-  p_items jsonb
+    INSERT INTO public.transaction_items
+    (transaction_id, product_id, product_name, price, quantity, subtotal)
+    SELECT v_t2, id, name, price, 4, price * 4
+    FROM public.products WHERE name = 'PS2';
+
+    INSERT INTO public.transaction_items
+    (transaction_id, product_id, product_name, price, quantity, subtotal)
+    SELECT v_t2, id, name, price, 4, price * 4
+    FROM public.products WHERE name = 'PS5';
+
+    -- ============================================
+    -- 4. TRANSAKSI KETIGA
+    -- Pelanggan: Citra Lestari
+    -- ============================================
+
+    INSERT INTO public.transactions
+    (user_id, customer_name, payment_method, total, created_at)
+    VALUES
+    (v_user_id, 'Citra Lestari', 'QRIS', 30900000,
+     NOW() - INTERVAL '1 day')
+    RETURNING id INTO v_t3;
+
+    INSERT INTO public.transaction_items
+    (transaction_id, product_id, product_name, price, quantity, subtotal)
+    SELECT v_t3, id, name, price, 3, price * 3
+    FROM public.products WHERE name = 'PS3';
+
+    INSERT INTO public.transaction_items
+    (transaction_id, product_id, product_name, price, quantity, subtotal)
+    SELECT v_t3, id, name, price, 1, price
+    FROM public.products WHERE name = 'PS1';
+
+    INSERT INTO public.transaction_items
+    (transaction_id, product_id, product_name, price, quantity, subtotal)
+    SELECT v_t3, id, name, price, 2, price * 2
+    FROM public.products WHERE name = 'PS4';
+
+    -- ============================================
+    -- 5. PENGURANGAN STOK OTOMATIS
+    -- Total barang terjual: 21 unit
+    -- ============================================
+
+    UPDATE public.products SET stock = stock - 5
+    WHERE name = 'PS1';
+
+    UPDATE public.products SET stock = stock - 4
+    WHERE name = 'PS2';
+
+    UPDATE public.products SET stock = stock - 3
+    WHERE name = 'PS3';
+
+    UPDATE public.products SET stock = stock - 5
+    WHERE name = 'PS4';
+
+    UPDATE public.products SET stock = stock - 4
+    WHERE name = 'PS5';
+
+END $$;
+
+-- ============================================
+-- 6. CEK DATA BARANG
+-- ============================================
+
+SELECT
+    name AS nama_barang,
+    category AS kategori,
+    price AS harga,
+    stock AS stok
+FROM public.products
+ORDER BY name;
+
+-- ============================================
+-- 7. CEK TOTAL STOK
+-- ============================================
+
+SELECT
+    COUNT(*) AS total_produk,
+    SUM(stock) AS total_stok
+FROM public.products;
+
+-- ============================================
+-- 8. CEK RIWAYAT TRANSAKSI
+-- ============================================
+
+SELECT
+    id,
+    customer_name AS pelanggan,
+    payment_method AS pembayaran,
+    total AS total_transaksi,
+    created_at AS tanggal
+FROM public.transactions
+WHERE user_id = (
+    SELECT id FROM auth.users
+    WHERE lower(email) = lower('marioriwu4@gmail.com')
+    LIMIT 1
 )
-returns uuid
-language plpgsql
-security definer
-set search_path = public, pg_temp
-as $$
-declare
-  v_user_id uuid := auth.uid();
-  v_transaction_id uuid;
-  v_item record;
-  v_product public.products%rowtype;
-  v_qty integer;
-  v_total numeric(14,2) := 0;
-  v_subtotal numeric(14,2);
-begin
-  if v_user_id is null then
-    raise exception 'Anda harus login untuk membuat transaksi.';
-  end if;
-  if p_payment_method not in ('Tunai','Transfer','QRIS') then
-    raise exception 'Metode pembayaran tidak valid.';
-  end if;
-  if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then
-    raise exception 'Keranjang transaksi kosong.';
-  end if;
+ORDER BY created_at DESC;
 
-  -- Gabungkan product_id yang sama supaya stok tidak lolos validasi ganda.
-  for v_item in
-    select (x->>'product_id')::uuid as product_id,
-           sum((x->>'quantity')::integer)::integer as quantity
-    from jsonb_array_elements(p_items) x
-    group by (x->>'product_id')::uuid
-    order by (x->>'product_id')::uuid
-  loop
-    if v_item.quantity is null or v_item.quantity < 1 then
-      raise exception 'Jumlah barang tidak valid.';
-    end if;
-    select * into v_product
-    from public.products
-    where id = v_item.product_id
-    for update;
-    if not found then
-      raise exception 'Produk tidak ditemukan.';
-    end if;
-    if v_product.stock < v_item.quantity then
-      raise exception 'Stok % tidak mencukupi. Tersedia: % unit.',
-        v_product.name, v_product.stock;
-    end if;
-    v_total := v_total + (v_product.price * v_item.quantity);
-  end loop;
+-- ============================================
+-- 9. LAPORAN PENJUALAN
+-- ============================================
 
-  insert into public.transactions(user_id, customer_name, payment_method, total)
-  values (
-    v_user_id,
-    coalesce(nullif(trim(p_customer_name), ''), 'Pelanggan umum'),
-    p_payment_method,
-    v_total
-  )
-  returning id into v_transaction_id;
-
-  for v_item in
-    select (x->>'product_id')::uuid as product_id,
-           sum((x->>'quantity')::integer)::integer as quantity
-    from jsonb_array_elements(p_items) x
-    group by (x->>'product_id')::uuid
-    order by (x->>'product_id')::uuid
-  loop
-    select * into v_product from public.products
-    where id = v_item.product_id for update;
-
-    v_qty := v_item.quantity;
-    v_subtotal := v_product.price * v_qty;
-
-    insert into public.transaction_items(
-      transaction_id, product_id, product_name, price, quantity, subtotal
-    ) values (
-      v_transaction_id, v_product.id, v_product.name,
-      v_product.price, v_qty, v_subtotal
-    );
-
-    update public.products
-    set stock = stock - v_qty, updated_at = now()
-    where id = v_product.id;
-  end loop;
-
-  return v_transaction_id;
-end;
-$$;
-
-revoke all on function public.create_sale(text,text,jsonb) from public;
-grant execute on function public.create_sale(text,text,jsonb) to authenticated;
-
--- 6. CONTOH DATA AWAL (opsional)
--- Hilangkan komentar "--" pada perintah INSERT di bawah jika ingin contoh barang.
--- Jalankan satu kali saja agar tidak membuat data ganda.
--- insert into public.products(name,category,price,stock,description) values
--- ('PlayStation 5 Slim','Konsol',7800000,3,'Konsol game generasi terbaru'),
--- ('DualSense Wireless Controller','Aksesori',950000,8,'Controller wireless'),
--- ('EA Sports FC 26','Game',850000,5,'Game sepak bola');
+SELECT
+    COUNT(*) AS jumlah_transaksi,
+    COALESCE(SUM(total), 0) AS total_omzet,
+    COALESCE(AVG(total), 0) AS rata_rata_transaksi
+FROM public.transactions
+WHERE user_id = (
+    SELECT id FROM auth.users
+    WHERE lower(email) = lower('marioriwu4@gmail.com')
+    LIMIT 1
+);
