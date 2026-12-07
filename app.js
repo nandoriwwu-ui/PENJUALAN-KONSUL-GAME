@@ -6,10 +6,14 @@ const money = value =>
     style: "currency",
     currency: "IDR",
     maximumFractionDigits: 0
-  }).format(value || 0);
+  }).format(Number(value) || 0);
 
 let products = [];
 let transactions = [];
+
+// ===============================
+// TAMPILAN LOGIN DAN DASHBOARD
+// ===============================
 
 function showLogin() {
   $("authScreen").hidden = false;
@@ -41,6 +45,10 @@ function message(text) {
   $("authMessage").textContent = text;
 }
 
+// ===============================
+// LOGIN
+// ===============================
+
 async function login(event) {
   event.preventDefault();
 
@@ -65,25 +73,35 @@ async function login(event) {
     await startApplication(data.session.user);
 
   } catch (error) {
-    message(error.message);
+    message(error.message || "Login gagal.");
   } finally {
     button.disabled = false;
     button.textContent = "Masuk ke Aplikasi";
   }
 }
 
+// ===============================
+// MEMULAI APLIKASI
+// ===============================
+
 async function startApplication(user) {
   showApp();
+
   $("userEmail").textContent = user.email || "";
+
   showPage("dashboard");
 
   try {
     await loadAllData();
   } catch (error) {
-    console.error(error);
+    console.error("Gagal memuat data:", error);
     alert("Gagal memuat data: " + error.message);
   }
 }
+
+// ===============================
+// LOGOUT
+// ===============================
 
 async function logout() {
   const { error } = await supabaseClient.auth.signOut();
@@ -95,51 +113,79 @@ async function logout() {
 
   products = [];
   transactions = [];
+
   showLogin();
 }
 
+// ===============================
+// MEMUAT DATA SUPABASE
+// ===============================
+
 async function loadAllData() {
-  const [p, t] = await Promise.all([
-    supabaseClient
-      .from("products")
-      .select("*")
-      .order("name"),
+  const [productResult, transactionResult] =
+    await Promise.all([
+      supabaseClient
+        .from("products")
+        .select("*")
+        .order("name"),
 
-    supabaseClient
-      .from("transactions")
-      .select("*")
-      .order("created_at", { ascending: false })
-  ]);
+      supabaseClient
+        .from("transactions")
+        .select("*")
+        .order("created_at", {
+          ascending: false
+        })
+    ]);
 
-  if (p.error) throw p.error;
-  if (t.error) throw t.error;
+  if (productResult.error) {
+    throw productResult.error;
+  }
 
-  products = p.data || [];
-  transactions = t.data || [];
+  if (transactionResult.error) {
+    throw transactionResult.error;
+  }
+
+  products = productResult.data || [];
+  transactions = transactionResult.data || [];
 
   renderProducts();
   renderTransactions();
   renderDashboard();
 }
 
+// ===============================
+// DASHBOARD
+// ===============================
+
 function renderDashboard() {
   $("totalProducts").textContent = products.length;
 
   $("totalStock").textContent = products.reduce(
-    (sum, p) => sum + Number(p.stock || 0), 0
+    (sum, product) =>
+      sum + Number(product.stock || 0),
+    0
   );
 
-  $("totalTransactions").textContent = transactions.length;
+  $("totalTransactions").textContent =
+    transactions.length;
 
   const revenue = transactions.reduce(
-    (sum, t) => sum + Number(t.total || 0), 0
+    (sum, transaction) =>
+      sum + Number(transaction.total || 0),
+    0
   );
 
   $("totalRevenue").textContent = money(revenue);
 
-  $("reportTransactions").textContent = transactions.length;
+  $("reportTransactions").textContent =
+    transactions.length;
+
   $("reportRevenue").textContent = money(revenue);
 }
+
+// ===============================
+// DATA PRODUK
+// ===============================
 
 function renderProducts() {
   $("productList").innerHTML = "";
@@ -147,60 +193,95 @@ function renderProducts() {
   $("saleProduct").innerHTML =
     '<option value="">Pilih produk</option>';
 
-  products.forEach(p => {
-    const image = p.image_url || "";
-
+  products.forEach(product => {
     const card = document.createElement("article");
     card.className = "product-card";
 
     const img = document.createElement("img");
-    img.src = image || "images/placeholder.png";
-    img.alt = p.name;
+
+    img.src =
+      product.image_url || "images/placeholder.png";
+
+    img.alt = product.name || "Foto produk";
+
     img.onerror = () => {
-      img.src = "https://placehold.co/400x250?text=GameStore";
+      img.onerror = null;
+      img.src =
+        "https://placehold.co/400x250?text=GameStore";
     };
 
     const title = document.createElement("h3");
-    title.textContent = p.name;
+    title.textContent = product.name;
 
     const price = document.createElement("p");
-    price.textContent = money(p.price);
+    price.textContent = money(product.price);
 
     const stock = document.createElement("p");
-    stock.textContent = "Stok: " + p.stock;
+    stock.textContent =
+      "Stok: " + Number(product.stock || 0);
 
     const edit = document.createElement("button");
+    edit.type = "button";
     edit.textContent = "Edit";
-    edit.onclick = () => editProduct(p.id);
+    edit.onclick = () => editProduct(product.id);
 
     const remove = document.createElement("button");
+    remove.type = "button";
     remove.textContent = "Hapus";
-    remove.onclick = () => deleteProduct(p.id);
+    remove.onclick = () => deleteProduct(product.id);
 
-    card.append(img, title, price, stock, edit, remove);
+    card.append(
+      img,
+      title,
+      price,
+      stock,
+      edit,
+      remove
+    );
+
     $("productList").appendChild(card);
 
     const option = document.createElement("option");
-    option.value = p.id;
-    option.textContent = `${p.name} - ${money(p.price)} (Stok ${p.stock})`;
-    option.disabled = Number(p.stock) <= 0;
+
+    option.value = String(product.id);
+
+    option.textContent =
+      `${product.name} - ${money(product.price)} (Stok ${product.stock})`;
+
+    option.disabled =
+      Number(product.stock) <= 0;
+
     $("saleProduct").appendChild(option);
   });
 }
 
+// ===============================
+// UPLOAD FOTO PRODUK
+// ===============================
+
 async function uploadImage(file) {
   if (!file) return null;
 
-  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-    throw new Error("Foto harus JPG, PNG, atau WebP.");
+  if (
+    !["image/jpeg", "image/png", "image/webp"]
+      .includes(file.type)
+  ) {
+    throw new Error(
+      "Foto harus JPG, PNG, atau WebP."
+    );
   }
 
   if (file.size > 3 * 1024 * 1024) {
-    throw new Error("Ukuran foto maksimal 3 MB.");
+    throw new Error(
+      "Ukuran foto maksimal 3 MB."
+    );
   }
 
-  const extension = file.name.split(".").pop().toLowerCase();
-  const path = `${crypto.randomUUID()}.${extension}`;
+  const extension =
+    file.name.split(".").pop().toLowerCase();
+
+  const path =
+    `${crypto.randomUUID()}.${extension}`;
 
   const { error } = await supabaseClient.storage
     .from("product-images")
@@ -215,6 +296,10 @@ async function uploadImage(file) {
   return data.publicUrl;
 }
 
+// ===============================
+// SIMPAN PRODUK
+// ===============================
+
 async function saveProduct(event) {
   event.preventDefault();
 
@@ -227,20 +312,35 @@ async function saveProduct(event) {
       category: $("productCategory").value,
       price: Number($("productPrice").value),
       stock: Number($("productStock").value),
-      description: $("productDescription").value.trim()
+      description:
+        $("productDescription").value.trim()
     };
 
-    if (!product.name || product.price < 0 || product.stock < 0) {
-      throw new Error("Data barang tidak valid.");
+    if (
+      !product.name ||
+      !Number.isFinite(product.price) ||
+      product.price < 0 ||
+      !Number.isInteger(product.stock) ||
+      product.stock < 0
+    ) {
+      throw new Error(
+        "Data barang tidak valid."
+      );
     }
 
     if (file) {
-      product.image_url = await uploadImage(file);
+      product.image_url =
+        await uploadImage(file);
     }
 
     const query = id
-      ? supabaseClient.from("products").update(product).eq("id", id)
-      : supabaseClient.from("products").insert(product);
+      ? supabaseClient
+          .from("products")
+          .update(product)
+          .eq("id", id)
+      : supabaseClient
+          .from("products")
+          .insert(product);
 
     const { error } = await query;
 
@@ -250,31 +350,64 @@ async function saveProduct(event) {
     $("productId").value = "";
 
     await loadAllData();
+
     alert("Barang berhasil disimpan.");
 
   } catch (error) {
-    alert("Gagal menyimpan barang: " + error.message);
+    console.error(
+      "Gagal menyimpan barang:",
+      error
+    );
+
+    alert(
+      "Gagal menyimpan barang: " +
+      error.message
+    );
   }
 }
 
-function editProduct(id) {
-  const p = products.find(item => String(item.id) === String(id));
-  if (!p) return;
+// ===============================
+// EDIT PRODUK
+// ===============================
 
-  $("productId").value = p.id;
-  $("productName").value = p.name;
-  $("productCategory").value = p.category || "PlayStation";
-  $("productPrice").value = p.price;
-  $("productStock").value = p.stock;
-  $("productDescription").value = p.description || "";
+function editProduct(id) {
+  const product = products.find(
+    item => String(item.id) === String(id)
+  );
+
+  if (!product) return;
+
+  $("productId").value = product.id;
+  $("productName").value = product.name;
+
+  $("productCategory").value =
+    product.category || "PlayStation";
+
+  $("productPrice").value = product.price;
+  $("productStock").value = product.stock;
+
+  $("productDescription").value =
+    product.description || "";
 
   $("productImage").value = "";
+
   showPage("products");
-  $("productForm").scrollIntoView({ behavior: "smooth" });
+
+  $("productForm").scrollIntoView({
+    behavior: "smooth"
+  });
 }
 
+// ===============================
+// HAPUS PRODUK
+// ===============================
+
 async function deleteProduct(id) {
-  if (!confirm("Yakin ingin menghapus barang ini?")) return;
+  if (
+    !confirm("Yakin ingin menghapus barang ini?")
+  ) {
+    return;
+  }
 
   const { error } = await supabaseClient
     .from("products")
@@ -289,104 +422,222 @@ async function deleteProduct(id) {
   await loadAllData();
 }
 
+// ===============================
+// RIWAYAT TRANSAKSI
+// ===============================
+
 function renderTransactions() {
-  const rows = transactions.map(t => `
+  const rows = transactions.map(transaction => `
     <tr>
-      <td>${escapeHtml(t.id)}</td>
-      <td>${escapeHtml(t.customer_name)}</td>
-      <td>${new Date(t.created_at).toLocaleString("id-ID")}</td>
-      <td>${escapeHtml(t.payment_method)}</td>
-      <td>${money(t.total)}</td>
+      <td>${escapeHtml(transaction.id)}</td>
+      <td>${escapeHtml(transaction.customer_name)}</td>
+      <td>${new Date(
+        transaction.created_at
+      ).toLocaleString("id-ID")}</td>
+      <td>${escapeHtml(transaction.payment_method)}</td>
+      <td>${money(transaction.total)}</td>
     </tr>
   `).join("");
 
   $("historyList").innerHTML =
-    rows || '<tr><td colspan="5">Belum ada transaksi.</td></tr>';
+    rows ||
+    '<tr><td colspan="5">Belum ada transaksi.</td></tr>';
 
   $("reportList").innerHTML =
-    rows || '<tr><td colspan="5">Belum ada laporan.</td></tr>';
+    rows ||
+    '<tr><td colspan="5">Belum ada laporan.</td></tr>';
 
   $("dashboardTransactions").innerHTML =
-    transactions.slice(0, 5).map(t => `
+    transactions.slice(0, 5).map(transaction => `
       <tr>
-        <td>${escapeHtml(t.id)}</td>
-        <td>${escapeHtml(t.customer_name)}</td>
-        <td>${new Date(t.created_at).toLocaleDateString("id-ID")}</td>
-        <td>${money(t.total)}</td>
+        <td>${escapeHtml(transaction.id)}</td>
+        <td>${escapeHtml(transaction.customer_name)}</td>
+        <td>${new Date(
+          transaction.created_at
+        ).toLocaleDateString("id-ID")}</td>
+        <td>${money(transaction.total)}</td>
       </tr>
     `).join("") ||
     '<tr><td colspan="4">Belum ada transaksi.</td></tr>';
 }
 
+// ===============================
+// KEAMANAN TAMPILAN TEKS
+// ===============================
+
 function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, char => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;"
-  })[char]);
+  return String(value ?? "").replace(
+    /[&<>"']/g,
+    char => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    })[char]
+  );
 }
+
+// ===============================
+// SIMPAN TRANSAKSI
+// ===============================
 
 async function saveSale(event) {
   event.preventDefault();
 
-  try {
-    const productId = $("saleProduct").value;
-    const quantity = Number($("saleQuantity").value);
-    const customer = $("customerName").value.trim();
-    const payment = $("paymentMethod").value;
-
-    if (!customer || !productId || !Number.isInteger(quantity) || quantity < 1) {
-      throw new Error("Lengkapi data transaksi.");
-    }
-
-    const { data, error } = await supabaseClient.rpc(
-      "create_game_sale",
-      {
-        p_customer_name: customer,
-        p_payment_method: payment,
-        p_product_id: productId,
-        p_quantity: quantity
-      }
+  const submitButton =
+    $("salesForm").querySelector(
+      'button[type="submit"], input[type="submit"]'
     );
 
-    if (error) throw error;
+  if (submitButton) {
+    submitButton.disabled = true;
+  }
+
+  try {
+    const productIdRaw =
+      $("saleProduct").value;
+
+    const productId = Number(productIdRaw);
+
+    const quantity =
+      Number($("saleQuantity").value);
+
+    const customer =
+      $("customerName").value.trim();
+
+    const payment =
+      $("paymentMethod").value;
+
+    // Validasi data transaksi
+    if (
+      !customer ||
+      !productIdRaw ||
+      !Number.isSafeInteger(productId) ||
+      productId <= 0 ||
+      !Number.isInteger(quantity) ||
+      quantity < 1 ||
+      !payment
+    ) {
+      throw new Error(
+        "Lengkapi data transaksi dengan benar."
+      );
+    }
+
+    // Periksa sesi login Supabase
+    const {
+      data: sessionData,
+      error: sessionError
+    } = await supabaseClient.auth.getSession();
+
+    if (sessionError) {
+      throw sessionError;
+    }
+
+    if (!sessionData.session) {
+      throw new Error(
+        "Sesi login berakhir. Silakan login kembali."
+      );
+    }
+
+    // Kirim transaksi ke fungsi PostgreSQL
+    const { data, error } =
+      await supabaseClient.rpc(
+        "create_game_sale",
+        {
+          p_customer_name: customer,
+          p_payment_method: payment,
+          p_product_id: productId,
+          p_quantity: quantity
+        }
+      );
+
+    if (error) {
+      throw error;
+    }
 
     $("salesForm").reset();
 
     await loadAllData();
+
     showPage("history");
 
-    alert("Transaksi berhasil disimpan.");
+    alert(
+      "Transaksi berhasil disimpan. ID transaksi: " +
+      data
+    );
 
   } catch (error) {
-    alert("Transaksi gagal: " + error.message);
+    console.error(
+      "Detail transaksi gagal:",
+      error
+    );
+
+    alert(
+      "Transaksi gagal: " +
+      (error.message || "Terjadi kesalahan.")
+    );
+
+  } finally {
+    if (submitButton) {
+      submitButton.disabled = false;
+    }
   }
 }
 
+// ===============================
+// INISIALISASI APLIKASI
+// ===============================
+
 async function initialize() {
-  $("authForm").addEventListener("submit", login);
-  $("logoutButton").addEventListener("click", logout);
-  $("productForm").addEventListener("submit", saveProduct);
-  $("salesForm").addEventListener("submit", saveSale);
+  $("authForm").addEventListener(
+    "submit",
+    login
+  );
 
-  $("cancelEdit").addEventListener("click", () => {
-    $("productForm").reset();
-    $("productId").value = "";
-  });
+  $("logoutButton").addEventListener(
+    "click",
+    logout
+  );
 
-  $("printReport").addEventListener("click", () => window.print());
+  $("productForm").addEventListener(
+    "submit",
+    saveProduct
+  );
 
-  document.querySelectorAll("[data-page]").forEach(button => {
-    button.addEventListener("click", () => {
-      showPage(button.dataset.page);
-    });
+  $("salesForm").addEventListener(
+    "submit",
+    saveSale
+  );
+
+  $("cancelEdit").addEventListener(
+    "click",
+    () => {
+      $("productForm").reset();
+      $("productId").value = "";
+    }
+  );
+
+  $("printReport").addEventListener(
+    "click",
+    () => window.print()
+  );
+
+  document.querySelectorAll(
+    "[data-page]"
+  ).forEach(button => {
+    button.addEventListener(
+      "click",
+      () => {
+        showPage(button.dataset.page);
+      }
+    );
   });
 
   showLogin();
 
-  const { data, error } = await supabaseClient.auth.getSession();
+  const { data, error } =
+    await supabaseClient.auth.getSession();
 
   if (error) {
     console.error(error);
