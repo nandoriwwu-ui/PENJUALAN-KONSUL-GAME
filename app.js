@@ -1,130 +1,48 @@
 
 const supabaseClient = window.supabase.createClient(
-    window.GAMESTORE_SUPABASE_URL,
-    window.GAMESTORE_SUPABASE_ANON_KEY
+  window.GAMESTORE_SUPABASE_URL,
+  window.GAMESTORE_SUPABASE_ANON_KEY
 );
 
-const $ = id => document.getElementById(id);
+const loginForm = document.getElementById("loginForm");
+const loginScreen = document.getElementById("loginScreen");
+const appScreen = document.getElementById("appScreen");
+const loginMessage = document.getElementById("loginMessage");
 
-// Tampilkan pesan
-function message(text) {
-    $("loginMessage").textContent = text;
-}
+loginForm.addEventListener("submit", async function (event) {
+  event.preventDefault();
 
-// Tampilkan dashboard sesuai peran
-function openDashboard(user, role) {
-    $("loginScreen").classList.add("hidden");
-    $("appScreen").classList.remove("hidden");
+  const email = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value;
 
-    $("adminDashboard").classList.add("hidden");
-    $("customerDashboard").classList.add("hidden");
+  loginMessage.textContent = "Sedang memeriksa login...";
 
-    $("userEmail").textContent = user.email;
-
-    if (role === "admin") {
-        $("adminDashboard").classList.remove("hidden");
-    } else if (role === "customer") {
-        $("customerDashboard").classList.remove("hidden");
-    } else {
-        throw new Error("Peran akun tidak dikenali.");
-    }
-}
-
-// Ambil profil dan peran pengguna
-async function getUserProfile(user) {
-    const { data, error } = await supabaseClient
-        .from("profiles")
-        .select("email, role")
-        .eq("id", user.id)
-        .single();
-
-    if (error) {
-        throw new Error(
-            "Login berhasil, tetapi profil tidak ditemukan. " +
-            "Periksa tabel profiles di Supabase."
-        );
-    }
-
-    return data;
-}
-
-// Proses login
-$("loginForm").addEventListener("submit", async function(event) {
-    event.preventDefault();
-
-    const email = $("email").value.trim().toLowerCase();
-    const password = $("password").value;
-    const button = $("loginButton");
-
-    button.disabled = true;
-    button.textContent = "Memeriksa akun...";
-    message("Sedang menghubungkan ke Supabase...");
-
-    try {
-        const { data, error } = await supabaseClient.auth
-            .signInWithPassword({
-                email: email,
-                password: password
-            });
-
-        if (error) {
-            throw error;
-        }
-
-        const profile = await getUserProfile(data.user);
-
-        if (profile.role !== "admin" &&
-            profile.role !== "customer") {
-            throw new Error("Peran akun tidak valid.");
-        }
-
-        openDashboard(data.user, profile.role);
-        message("");
-
-    } catch (error) {
-        console.error("Login gagal:", error);
-        message(error.message);
-
-        // Keluar dari sesi jika profil gagal diperiksa
-        await supabaseClient.auth.signOut();
-
-    } finally {
-        button.disabled = false;
-        button.textContent = "Masuk ke Aplikasi";
-    }
-});
-
-// Pulihkan sesi saat halaman dibuka kembali
-async function restoreSession() {
+  try {
     const { data, error } =
-        await supabaseClient.auth.getSession();
+      await supabaseClient.auth.signInWithPassword({
+        email: email,
+        password: password
+      });
 
-    if (error || !data.session) return;
+    if (error) throw error;
 
-    try {
-        const user = data.session.user;
-        const profile = await getUserProfile(user);
-        openDashboard(user, profile.role);
-    } catch (error) {
-        console.error(error);
-        await supabaseClient.auth.signOut();
-    }
-}
-
-// Logout
-$("logoutButton").addEventListener("click", async function() {
-    const { error } = await supabaseClient.auth.signOut();
-
-    if (error) {
-        alert(error.message);
-        return;
+    if (!data.user) {
+      throw new Error("Pengguna tidak ditemukan.");
     }
 
-    $("appScreen").classList.add("hidden");
-    $("loginScreen").classList.remove("hidden");
-    $("loginForm").reset();
-    message("Anda sudah keluar dari aplikasi.");
+    // Tampilkan dashboard setelah login berhasil
+    loginScreen.style.display = "none";
+    appScreen.style.display = "block";
+
+    const userEmail = document.getElementById("userEmail");
+    if (userEmail) {
+      userEmail.textContent = data.user.email;
+    }
+
+    console.log("LOGIN BERHASIL:", data.user);
+
+  } catch (error) {
+    console.error("LOGIN GAGAL:", error);
+    loginMessage.textContent = error.message;
+  }
 });
-
-// Jalankan pemulihan sesi
-restoreSession();
