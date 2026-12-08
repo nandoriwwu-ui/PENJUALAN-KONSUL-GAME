@@ -1,5 +1,33 @@
 
 document.addEventListener("DOMContentLoaded", async () => {
+  const imageInput = document.getElementById("productImage");
+const imagePreview = document.getElementById("imagePreview");
+
+imageInput.addEventListener("change", () => {
+  const file = imageInput.files[0];
+
+  if (file) {
+    imagePreview.src = URL.createObjectURL(file);
+    imagePreview.style.display = "block";
+  }
+});
+
+async function uploadProductImage(file) {
+  const extension = file.name.split(".").pop();
+  const fileName = `${crypto.randomUUID()}.${extension}`;
+
+  const { error } = await db.storage
+    .from("product-images")
+    .upload(fileName, file);
+
+  if (error) throw error;
+
+  const { data } = db.storage
+    .from("product-images")
+    .getPublicUrl(fileName);
+
+  return data.publicUrl;
+}
   const $ = (id) => document.getElementById(id);
 
   const loginScreen = $("loginScreen");
