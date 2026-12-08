@@ -84,31 +84,18 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   async function loadUser(user) {
     try {
-     
-async function loadUser(user) {
-  try {
-    const profile = await getProfile(user);
-
-    currentUser = user;
-    currentRole = profile.role;
-
-    showApp(user, currentRole);
-
-    try {
+      const profile = await getProfile(user);
+      currentUser = user;
+      currentRole = profile.role;
+      showApp(user, currentRole);
       await refreshAll();
-    } catch (dataError) {
-      console.error("Gagal memuat data dashboard:", dataError);
-      alert("Login berhasil, tetapi data dashboard gagal dimuat: " +
-        dataError.message);
+    } catch (error) {
+      console.error("Gagal memuat profil:", error);
+      message("loginMessage", error.message);
+      await db.auth.signOut();
+      showLogin();
     }
-  } catch (error) {
-    console.error("Gagal memuat profil:", error);
-    message("loginMessage", error.message);
-    await db.auth.signOut();
-    showLogin();
   }
-}
-
 
   // LOGIN
   loginForm.addEventListener("submit", async (event) => {
