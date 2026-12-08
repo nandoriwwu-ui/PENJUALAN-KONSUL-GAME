@@ -327,43 +327,88 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   // RIWAYAT TRANSAKSI
-  async function loadHistory() {
-    let query = db
-      .from("transactions")
-      .select("id, user_id, customer_name, payment_method, total, created_at")
-      .order("created_at", { ascending: false });
+ 
+  // TRANSAKSI
+  $("transactionForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
 
-    if (currentRole !== "admin") {
-      query = query.eq("user_id", currentUser.id);
+    const customer = $("customerName").value.trim();
+
+    // ID produk dipertahankan sebagai teks agar UUID tidak berubah
+    const productId = $("transactionProduct").value.trim();
+
+    const quantity = Number($("quantity").value);
+    const payment = $("paymentMethod").value;
+
+    const button = $("saveTransactionButton");
+
+    // Validasi data transaksi
+    if (
+      !customer ||
+      !productId ||
+      !Number.isSafeInteger(quantity) ||
+      quantity <= 0 ||
+      !payment
+    ) {
+      message(
+        "transactionMessage",
+        "Lengkapi nama pelanggan, produk, jumlah, dan pembayaran."
+      );
+      return;
     }
 
-    const { data, error } = await query;
+    // Periksa ketersediaan produk
+    const selectedProduct = products.find(
+      (item) => String(item.id) === productId
+    );
 
-    if (error) throw error;
+    if (!selectedProduct) {
+      message("transactionMessage", "Produk tidak ditemukan. Muat ulang data produk.");
+      return;
+    }
 
-    const table = $("historyTable");
-    table.innerHTML = "";
+    if (quantity > Number(selectedProduct.stock)) {
+      message("transactionMessage", "Stok produk tidak mencukupi.");
+      return;
+    }
 
-    (data || []).forEach((transaction) => {
-      const row = document.createElement("tr");
+    button.disabled = true;
+    button.textContent = "Menyimpan...";
 
-      const values = [
-        transaction.id,
-        transaction.customer_name,
-        transaction.payment_method,
-        formatRupiah(transaction.total),
-        new Date(transaction.created_at).toLocaleString("id-ID")
-      ];
-
-      values.forEach((value) => {
-        const cell = document.createElement("td");
-        cell.textContent = value;
-        row.appendChild(cell);
+    try {
+      const { data, error } = await db.rpc("create_game_sale", {
+        p_customer_name: customer,
+        p_payment_method: payment,
+        p_product_id: productId,
+        p_quantity: quantity
       });
 
-      table.appendChild(row);
-    });
-  }
+      if (error) throw error;
+
+      message(
+        "transactionMessage",
+        "Transaksi berhasil. Nomor transaksi: " + data,
+        true
+      );
+
+      $("transactionForm").reset();
+
+      await refreshAll();
+
+    } catch (error) {
+      console.error("Transaksi gagal:", error);
+
+      message(
+        "transactionMessage",
+        "Transaksi gagal: " + error.message
+      );
+
+    } finally {
+      button.disabled = false;
+      button.textContent = "Simpan Transaksi";
+    }
+  });
+
 
   // LAPORAN
   async function loadReports() {
