@@ -4,182 +4,562 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
   <title>GameStore - Sistem Penjualan Game</title>
+
   <link rel="stylesheet" href="style.css">
+
+  <!-- Supabase -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <!-- Konfigurasi Supabase -->
   <script src="config.js"></script>
+
+  <!-- JavaScript aplikasi -->
   <script src="app.js" defer></script>
 </head>
+
 <body>
 
+  <!-- ============================= -->
   <!-- HALAMAN LOGIN -->
+  <!-- ============================= -->
+
   <section id="loginScreen" class="login-screen">
     <div class="login-card">
-      <h1>🎮 GameStore</h1>
+
+      <div class="logo">🎮</div>
+
+      <h1>GameStore</h1>
       <p>Sistem Informasi Penjualan Game Konsol</p>
 
       <form id="loginForm">
-        <label>Email</label>
-        <input id="email" type="email" placeholder="Masukkan email" required>
 
-        <label>Password</label>
-        <input id="password" type="password" placeholder="Masukkan password" required>
+        <label for="email">Email</label>
+        <input
+          type="email"
+          id="email"
+          placeholder="Masukkan email"
+          required
+        >
 
-        <button id="loginButton" type="submit">Masuk</button>
+        <label for="password">Password</label>
+        <input
+          type="password"
+          id="password"
+          placeholder="Masukkan password"
+          required
+        >
+
+        <button id="loginButton" type="submit">
+          Masuk
+        </button>
+
         <p id="loginMessage" class="message"></p>
+
       </form>
     </div>
   </section>
 
-  <!-- APLIKASI UTAMA -->
-  <section id="appScreen" class="app-screen" hidden>
-    <aside class="sidebar">
-      <h2>🎮 GameStore</h2>
-      <p class="sidebar-subtitle">Sistem Penjualan</p>
 
-      <button class="nav-button active" data-page="dashboard">Dashboard</button>
-      <button class="nav-button" data-page="products">Data Barang</button>
-      <button class="nav-button" data-page="transactions">Transaksi</button>
-      <button class="nav-button" data-page="history">Riwayat Transaksi</button>
-      <button class="nav-button" data-page="reports">Laporan Penjualan</button>
+  <!-- ============================= -->
+  <!-- HALAMAN APLIKASI -->
+  <!-- ============================= -->
+
+  <section id="appScreen" class="app-screen" hidden>
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+
+      <div>
+        <h2>🎮 GameStore</h2>
+        <p class="sidebar-subtitle">
+          Sistem Penjualan Game
+        </p>
+      </div>
+
+      <nav>
+
+        <button
+          class="nav-button active"
+          data-page="dashboard">
+          Dashboard
+        </button>
+
+        <button
+          class="nav-button"
+          data-page="products">
+          Data Barang
+        </button>
+
+        <button
+          class="nav-button"
+          data-page="transactions">
+          Transaksi
+        </button>
+
+        <button
+          class="nav-button"
+          data-page="history">
+          Riwayat Transaksi
+        </button>
+
+        <button
+          class="nav-button"
+          data-page="reports">
+          Laporan Penjualan
+        </button>
+
+      </nav>
 
       <div class="sidebar-bottom">
+
         <p id="userEmail"></p>
-        <p id="userRole"></p>
-        <button id="logoutButton" class="logout-button">Keluar</button>
+
+        <span id="userRole"></span>
+
+        <button
+          id="logoutButton"
+          class="logout-button">
+          Keluar
+        </button>
+
       </div>
+
     </aside>
 
+
+    <!-- KONTEN UTAMA -->
     <main class="main-content">
 
+
+      <!-- ============================= -->
       <!-- DASHBOARD -->
+      <!-- ============================= -->
+
       <section id="page-dashboard" class="page">
-        <h1>Dashboard</h1>
-        <p>Selamat datang di aplikasi GameStore.</p>
+
+        <div class="page-heading">
+
+          <div>
+            <h1>Dashboard</h1>
+            <p>Selamat datang di GameStore.</p>
+          </div>
+
+          <button
+            id="refreshDashboard"
+            class="secondary-button">
+            Muat Ulang Data
+          </button>
+
+        </div>
+
 
         <div class="stats">
-          <div class="stat-card">
+
+          <article class="stat-card">
             <span>Total Produk</span>
             <strong id="totalProducts">0</strong>
-          </div>
-          <div class="stat-card">
+          </article>
+
+          <article class="stat-card">
             <span>Total Stok</span>
             <strong id="totalStock">0</strong>
-          </div>
-          <div class="stat-card">
+          </article>
+
+          <article class="stat-card">
             <span>Total Transaksi</span>
             <strong id="totalTransactions">0</strong>
-          </div>
-          <div class="stat-card">
+          </article>
+
+          <article class="stat-card">
             <span>Total Penjualan</span>
             <strong id="totalSales">Rp0</strong>
-          </div>
+          </article>
+
         </div>
 
+
         <div class="panel">
+
           <h2>Informasi GameStore</h2>
-          <p>Gunakan menu di sebelah kiri untuk mengelola barang, melakukan transaksi, melihat riwayat, dan memeriksa laporan penjualan.</p>
+
+          <p>
+            Aplikasi ini digunakan untuk mengelola
+            produk game konsol, transaksi penjualan,
+            riwayat transaksi, dan laporan penjualan.
+          </p>
+
         </div>
+
       </section>
 
-      <!-- DATA BARANG -->
-      <section id="page-products" class="page" hidden>
-        <h1>Data Barang</h1>
 
-        <form id="productForm" class="panel form-grid">
+
+      <!-- ============================= -->
+      <!-- DATA BARANG -->
+      <!-- ============================= -->
+
+      <section id="page-products" class="page" hidden>
+
+        <div class="page-heading">
+
+          <div>
+            <h1>Data Barang</h1>
+            <p>
+              Kelola data produk dan foto barang GameStore.
+            </p>
+          </div>
+
+        </div>
+
+
+        <!-- FORM TAMBAH PRODUK -->
+
+        <form
+          id="productForm"
+          class="panel product-form">
+
           <h2>Tambah Produk</h2>
-          <input id="productName" placeholder="Nama produk" required>
-          <input id="productCategory" placeholder="Kategori" value="Game Konsol">
-          <input id="productPrice" type="number" min="0" placeholder="Harga" required>
-          <input id="productStock" type="number" min="0" placeholder="Stok" required>
-          <button type="submit">Simpan Produk</button>
-          <p id="productMessage" class="message"></p>
+
+
+          <div class="form-grid">
+
+            <div>
+              <label for="productName">
+                Nama Produk
+              </label>
+
+              <input
+                id="productName"
+                type="text"
+                placeholder="Contoh: PlayStation 5"
+                required
+              >
+            </div>
+
+
+            <div>
+              <label for="productCategory">
+                Kategori
+              </label>
+
+              <input
+                id="productCategory"
+                type="text"
+                value="Game Konsol"
+                placeholder="Game Konsol"
+              >
+            </div>
+
+
+            <div>
+              <label for="productPrice">
+                Harga Produk (Rp)
+              </label>
+
+              <input
+                id="productPrice"
+                type="number"
+                min="0"
+                step="1"
+                placeholder="7500000"
+                required
+              >
+            </div>
+
+
+            <div>
+              <label for="productStock">
+                Stok Produk
+              </label>
+
+              <input
+                id="productStock"
+                type="number"
+                min="0"
+                step="1"
+                placeholder="50"
+                required
+              >
+            </div>
+
+          </div>
+
+
+          <!-- PILIH FOTO PRODUK -->
+
+          <div class="photo-upload">
+
+            <label for="productImage">
+              Foto Produk
+            </label>
+
+            <p>
+              Pilih foto PS1, PS2, PS3, PS4, PS5,
+              atau Nintendo Switch dari perangkat kamu.
+            </p>
+
+            <input
+              id="productImage"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+            >
+
+            <!-- PRATINJAU FOTO -->
+
+            <div class="preview-container">
+
+              <img
+                id="productImagePreview"
+                class="image-preview"
+                alt="Pratinjau foto produk"
+                hidden
+              >
+
+            </div>
+
+            <small>
+              Format foto: JPG, PNG, atau WEBP.
+              Ukuran maksimal 5 MB.
+            </small>
+
+          </div>
+
+
+          <button
+            id="saveProductButton"
+            type="submit">
+            Simpan Produk
+          </button>
+
+          <p
+            id="productMessage"
+            class="message">
+          </p>
+
         </form>
 
+
+
+        <!-- TABEL DAFTAR PRODUK -->
+
         <div class="panel">
+
           <h2>Daftar Produk</h2>
+
           <div class="table-wrap">
+
             <table>
+
               <thead>
+
                 <tr>
-                  <th>Foto</th>
+                  <th>Foto Produk</th>
                   <th>Nama</th>
                   <th>Kategori</th>
                   <th>Harga</th>
                   <th>Stok</th>
                   <th>Aksi</th>
                 </tr>
+
               </thead>
-              <tbody id="productsTable"></tbody>
+
+              <tbody id="productsTable">
+
+                <!-- Data produk dan foto
+                     dimuat otomatis dari app.js -->
+
+              </tbody>
+
             </table>
+
           </div>
+
         </div>
+
       </section>
 
+
+
+      <!-- ============================= -->
       <!-- TRANSAKSI -->
-      <section id="page-transactions" class="page" hidden>
+      <!-- ============================= -->
+
+      <section
+        id="page-transactions"
+        class="page"
+        hidden>
+
         <h1>Transaksi Penjualan</h1>
 
-        <form id="transactionForm" class="panel form-grid">
-          <label>Nama Pelanggan</label>
-          <input id="customerName" placeholder="Nama pelanggan" required>
+        <p>
+          Masukkan data pembelian pelanggan.
+        </p>
 
-          <label>Pilih Produk</label>
-          <select id="transactionProduct" required>
-            <option value="">Pilih produk</option>
+
+        <form
+          id="transactionForm"
+          class="panel transaction-form">
+
+
+          <label for="customerName">
+            Nama Pelanggan
+          </label>
+
+          <input
+            id="customerName"
+            type="text"
+            placeholder="Masukkan nama pelanggan"
+            required
+          >
+
+
+          <label for="transactionProduct">
+            Pilih Produk
+          </label>
+
+          <select
+            id="transactionProduct"
+            required>
+
+            <option value="">
+              Pilih produk
+            </option>
+
           </select>
 
-          <label>Jumlah</label>
-          <input id="quantity" type="number" min="1" value="1" required>
 
-          <label>Metode Pembayaran</label>
-          <select id="paymentMethod" required>
+          <label for="quantity">
+            Jumlah Pembelian
+          </label>
+
+          <input
+            id="quantity"
+            type="number"
+            min="1"
+            value="1"
+            required
+          >
+
+
+          <label for="paymentMethod">
+            Metode Pembayaran
+          </label>
+
+          <select
+            id="paymentMethod"
+            required>
+
             <option value="Tunai">Tunai</option>
             <option value="Transfer">Transfer</option>
             <option value="QRIS">QRIS</option>
+
           </select>
 
-          <button type="submit">Simpan Transaksi</button>
-          <p id="transactionMessage" class="message"></p>
+
+          <button
+            id="saveTransactionButton"
+            type="submit">
+            Simpan Transaksi
+          </button>
+
+          <p
+            id="transactionMessage"
+            class="message">
+          </p>
+
         </form>
+
       </section>
 
-      <!-- RIWAYAT -->
-      <section id="page-history" class="page" hidden>
+
+
+      <!-- ============================= -->
+      <!-- RIWAYAT TRANSAKSI -->
+      <!-- ============================= -->
+
+      <section
+        id="page-history"
+        class="page"
+        hidden>
+
         <h1>Riwayat Transaksi</h1>
+
         <div class="panel table-wrap">
+
           <table>
+
             <thead>
+
               <tr>
-                <th>ID</th>
+                <th>ID Transaksi</th>
                 <th>Pelanggan</th>
                 <th>Pembayaran</th>
                 <th>Total</th>
                 <th>Tanggal</th>
               </tr>
+
             </thead>
-            <tbody id="historyTable"></tbody>
+
+            <tbody id="historyTable">
+
+              <!-- Riwayat transaksi dari Supabase -->
+
+            </tbody>
+
           </table>
+
         </div>
+
       </section>
 
-      <!-- LAPORAN -->
-      <section id="page-reports" class="page" hidden>
+
+
+      <!-- ============================= -->
+      <!-- LAPORAN PENJUALAN -->
+      <!-- ============================= -->
+
+      <section
+        id="page-reports"
+        class="page"
+        hidden>
+
         <h1>Laporan Penjualan</h1>
+
         <div class="stats">
-          <div class="stat-card">
+
+          <article class="stat-card">
+
             <span>Jumlah Transaksi</span>
+
             <strong id="reportCount">0</strong>
-          </div>
-          <div class="stat-card">
+
+          </article>
+
+
+          <article class="stat-card">
+
             <span>Total Pendapatan</span>
+
             <strong id="reportIncome">Rp0</strong>
-          </div>
+
+          </article>
+
         </div>
-        <button id="refreshReports">Perbarui Laporan</button>
+
+
+        <button
+          id="refreshReports"
+          class="secondary-button">
+          Perbarui Laporan
+        </button>
+
       </section>
+
 
     </main>
+
   </section>
 
 </body>
