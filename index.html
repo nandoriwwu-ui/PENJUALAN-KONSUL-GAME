@@ -1,113 +1,399 @@
 
-<!-- DASHBOARD PREMIUM -->
-<section id="page-dashboard" class="page">
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GameStore - Sistem Penjualan Game</title>
 
-  <div class="dashboard-topbar">
-    <div>
-      <span class="dashboard-eyebrow">GAMESTORE MANAGEMENT</span>
-      <h1>Dashboard</h1>
-      <p>Selamat datang kembali di GameStore!</p>
+  <!-- Pastikan nama file persis style.css -->
+  <link rel="stylesheet" href="./style.css">
+
+  <!-- Supabase -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./config.js"></script>
+</head>
+
+<body>
+
+  <!-- HALAMAN LOGIN -->
+  <section id="loginScreen" class="login-screen">
+    <div class="login-card">
+      <div class="login-logo">🎮</div>
+      <span class="brand-label">GAMESTORE</span>
+      <h1>Selamat Datang</h1>
+      <p class="login-description">Sistem Informasi Penjualan Game Konsol</p>
+
+      <form id="loginForm">
+        <label for="email">Email</label>
+        <input
+          type="email"
+          id="email"
+          placeholder="Masukkan email"
+          autocomplete="username"
+          required
+        >
+
+        <label for="password">Password</label>
+        <input
+          type="password"
+          id="password"
+          placeholder="Masukkan password"
+          autocomplete="current-password"
+          required
+        >
+
+        <button id="loginButton" class="primary-button" type="submit">
+          Login ke GameStore
+        </button>
+
+        <p id="loginMessage" class="message" aria-live="polite"></p>
+      </form>
     </div>
+  </section>
 
-    <button id="refreshDashboard" class="premium-refresh">
-      ↻ Perbarui Data
-    </button>
-  </div>
 
-  <!-- BANNER UTAMA -->
-  <div class="welcome-banner">
-    <div class="welcome-content">
-      <span class="welcome-label">WELCOME TO GAMESTORE</span>
-      <h2>Kelola Bisnis Game<br>Lebih Mudah dan Modern.</h2>
-      <p>
-        Pantau produk, stok, transaksi, dan pendapatan
-        GameStore dalam satu dashboard.
-      </p>
-      <button class="welcome-button" data-page="products">
-        Kelola Produk <span>→</span>
-      </button>
-    </div>
+  <!-- APLIKASI SETELAH LOGIN -->
+  <section id="appScreen" class="app-screen" hidden>
 
-    <div class="welcome-visual">
-      <div class="game-circle">🎮</div>
-      <span class="game-decoration decoration-one">✦</span>
-      <span class="game-decoration decoration-two">✧</span>
-      <span class="game-decoration decoration-three">★</span>
-    </div>
-  </div>
-
-  <!-- STATISTIK -->
-  <div class="dashboard-section-heading">
-    <div>
-      <span class="dashboard-eyebrow">RINGKASAN BISNIS</span>
-      <h2>Statistik GameStore</h2>
-    </div>
-    <span class="live-label">
-      <span class="live-dot"></span> Data Aplikasi
-    </span>
-  </div>
-
-  <div class="premium-stats">
-
-    <div class="premium-card card-blue">
-      <div class="stat-top">
-        <span>Total Produk</span>
-        <div class="stat-icon">🎮</div>
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="sidebar-logo">🎮</div>
+        <div>
+          <h2>GameStore</h2>
+          <p>Sistem Penjualan Game</p>
+        </div>
       </div>
-      <strong id="totalProducts">0</strong>
-      <small>Produk terdaftar</small>
-    </div>
 
-    <div class="premium-card card-purple">
-      <div class="stat-top">
-        <span>Total Stok</span>
-        <div class="stat-icon">📦</div>
+      <div class="sidebar-caption">MENU UTAMA</div>
+
+      <nav class="sidebar-nav">
+        <button class="nav-button active" data-page="dashboard">
+          <span>▦</span> Dashboard
+        </button>
+        <button class="nav-button" data-page="products">
+          <span>🎮</span> Data Barang
+        </button>
+        <button class="nav-button" data-page="transactions">
+          <span>🧾</span> Transaksi
+        </button>
+        <button class="nav-button" data-page="history">
+          <span>◷</span> Riwayat Transaksi
+        </button>
+        <button class="nav-button" data-page="reports">
+          <span>▤</span> Laporan Penjualan
+        </button>
+      </nav>
+
+      <div class="sidebar-account">
+        <div class="account-avatar">👤</div>
+        <div class="account-details">
+          <strong id="userEmail">Pengguna</strong>
+          <span id="userRole">Administrator</span>
+        </div>
+        <button id="logoutButton" class="logout-button" type="button">
+          Keluar
+        </button>
       </div>
-      <strong id="totalStock">0</strong>
-      <small>Unit tersedia</small>
-    </div>
+    </aside>
 
-    <div class="premium-card card-orange">
-      <div class="stat-top">
-        <span>Total Transaksi</span>
-        <div class="stat-icon">🧾</div>
-      </div>
-      <strong id="totalTransactions">0</strong>
-      <small>Transaksi tercatat</small>
-    </div>
 
-    <div class="premium-card card-gold">
-      <div class="stat-top">
-        <span>Total Penjualan</span>
-        <div class="stat-icon">💰</div>
-      </div>
-      <strong id="totalSales">Rp0</strong>
-      <small>Total pendapatan</small>
-    </div>
+    <!-- KONTEN UTAMA -->
+    <main class="main-content">
 
-  </div>
+      <!-- DASHBOARD -->
+      <section id="page-dashboard" class="page">
+        <header class="dashboard-topbar">
+          <div>
+            <span class="eyebrow">GAMESTORE MANAGEMENT</span>
+            <h1>Dashboard</h1>
+            <p>Selamat datang kembali di GameStore!</p>
+          </div>
+          <button id="refreshDashboard" class="outline-button" type="button">
+            ↻ Perbarui Data
+          </button>
+        </header>
 
-  <!-- INFORMASI -->
-  <div class="dashboard-bottom-grid">
+        <div class="welcome-banner">
+          <div class="welcome-content">
+            <span class="welcome-label">WELCOME TO GAMESTORE</span>
+            <h2>Kelola Bisnis Game<br>Lebih Mudah dan Modern.</h2>
+            <p>
+              Pantau produk, stok, transaksi, dan pendapatan
+              GameStore dalam satu dashboard.
+            </p>
+            <button class="gold-button" type="button" data-page="products">
+              Kelola Produk <span>→</span>
+            </button>
+          </div>
+          <div class="welcome-art" aria-hidden="true">
+            <div class="welcome-game-icon">🎮</div>
+            <span class="star star-one">✦</span>
+            <span class="star star-two">✧</span>
+            <span class="star star-three">★</span>
+          </div>
+        </div>
 
-    <div class="dashboard-info-card">
-      <div class="info-icon">🏆</div>
-      <div>
-        <span class="dashboard-eyebrow">PUSAT KONTROL</span>
-        <h3>Informasi GameStore</h3>
-        <p>
-          GameStore membantu pengelolaan penjualan konsol game,
-          mulai dari pencatatan barang hingga laporan transaksi.
-        </p>
-      </div>
-    </div>
+        <div class="section-heading">
+          <div>
+            <span class="eyebrow">RINGKASAN BISNIS</span>
+            <h2>Statistik GameStore</h2>
+          </div>
+          <span class="data-status"><i></i> Data Aplikasi</span>
+        </div>
 
-    <div class="dashboard-quote-card">
-      <span>GAMESTORE</span>
-      <h3>Your Gaming Store,<br>Your Best Experience.</h3>
-      <p>Manage. Monitor. Grow.</p>
-    </div>
+        <div class="premium-stats">
+          <article class="stat-card stat-blue">
+            <div class="stat-card-top">
+              <span>Total Produk</span>
+              <span class="stat-icon">🎮</span>
+            </div>
+            <strong id="totalProducts">0</strong>
+            <small>Produk terdaftar</small>
+          </article>
 
-  </div>
+          <article class="stat-card stat-purple">
+            <div class="stat-card-top">
+              <span>Total Stok</span>
+              <span class="stat-icon">📦</span>
+            </div>
+            <strong id="totalStock">0</strong>
+            <small>Unit tersedia</small>
+          </article>
 
-</section>
+          <article class="stat-card stat-orange">
+            <div class="stat-card-top">
+              <span>Total Transaksi</span>
+              <span class="stat-icon">🧾</span>
+            </div>
+            <strong id="totalTransactions">0</strong>
+            <small>Transaksi tercatat</small>
+          </article>
+
+          <article class="stat-card stat-gold">
+            <div class="stat-card-top">
+              <span>Total Penjualan</span>
+              <span class="stat-icon">💰</span>
+            </div>
+            <strong id="totalSales">Rp0</strong>
+            <small>Total pendapatan</small>
+          </article>
+        </div>
+
+        <div class="bottom-dashboard">
+          <article class="info-card">
+            <div class="info-symbol">🏆</div>
+            <div>
+              <span class="eyebrow">PUSAT KONTROL</span>
+              <h3>Informasi GameStore</h3>
+              <p>
+                GameStore membantu pengelolaan penjualan konsol game,
+                mulai dari pencatatan barang hingga laporan transaksi.
+              </p>
+            </div>
+          </article>
+
+          <article class="quote-card">
+            <span>GAMESTORE</span>
+            <h3>Your Gaming Store,<br>Your Best Experience.</h3>
+            <p>Manage. Monitor. Grow.</p>
+          </article>
+        </div>
+      </section>
+
+
+      <!-- DATA BARANG -->
+      <section id="page-products" class="page" hidden>
+        <header class="page-heading">
+          <div>
+            <span class="eyebrow">INVENTORY MANAGEMENT</span>
+            <h1>Data Barang</h1>
+            <p>Kelola produk dan persediaan GameStore.</p>
+          </div>
+        </header>
+
+        <form id="productForm" class="panel">
+          <h2>Tambah Produk</h2>
+
+          <div class="form-grid">
+            <div>
+              <label for="productName">Nama Produk</label>
+              <input id="productName" type="text"
+                placeholder="Contoh: PlayStation 5" required>
+            </div>
+
+            <div>
+              <label for="productCategory">Kategori</label>
+              <input id="productCategory" type="text"
+                placeholder="Game Konsol">
+            </div>
+
+            <div>
+              <label for="productPrice">Harga Produk (Rp)</label>
+              <input id="productPrice" type="number"
+                min="0" placeholder="7500000" required>
+            </div>
+
+            <div>
+              <label for="productStock">Stok Produk</label>
+              <input id="productStock" type="number"
+                min="0" placeholder="50" required>
+            </div>
+          </div>
+
+          <div class="photo-upload">
+            <label for="productImage">Foto Produk</label>
+            <p>Pilih foto produk dari perangkat kamu.</p>
+            <input
+              id="productImage"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+            >
+            <div class="preview-container">
+              <img
+                id="productImagePreview"
+                class="image-preview"
+                alt="Pratinjau foto produk"
+                hidden
+              >
+            </div>
+            <small>Format JPG, PNG, WEBP. Maksimal 5 MB.</small>
+          </div>
+
+          <button id="saveProductButton" class="primary-button" type="submit">
+            Simpan Produk
+          </button>
+          <p id="productMessage" class="message" aria-live="polite"></p>
+        </form>
+
+        <div class="panel">
+          <div class="panel-heading">
+            <h2>Daftar Produk</h2>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Foto Produk</th>
+                  <th>Nama</th>
+                  <th>Kategori</th>
+                  <th>Harga</th>
+                  <th>Stok</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="productsTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+
+      <!-- TRANSAKSI -->
+      <section id="page-transactions" class="page" hidden>
+        <header class="page-heading">
+          <div>
+            <span class="eyebrow">SALES MANAGEMENT</span>
+            <h1>Transaksi Penjualan</h1>
+            <p>Catat pembelian pelanggan GameStore.</p>
+          </div>
+        </header>
+
+        <form id="transactionForm" class="panel form-single">
+          <h2>Input Transaksi</h2>
+
+          <label for="customerName">Nama Pelanggan</label>
+          <input id="customerName" type="text"
+            placeholder="Masukkan nama pelanggan" required>
+
+          <label for="transactionProduct">Pilih Produk</label>
+          <select id="transactionProduct" required>
+            <option value="">Pilih produk</option>
+          </select>
+
+          <label for="quantity">Jumlah Pembelian</label>
+          <input id="quantity" type="number" min="1" value="1" required>
+
+          <label for="paymentMethod">Metode Pembayaran</label>
+          <select id="paymentMethod" required>
+            <option value="Tunai">Tunai</option>
+            <option value="Transfer">Transfer</option>
+            <option value="QRIS">QRIS</option>
+          </select>
+
+          <button id="saveTransactionButton" class="primary-button" type="submit">
+            Simpan Transaksi
+          </button>
+          <p id="transactionMessage" class="message" aria-live="polite"></p>
+        </form>
+      </section>
+
+
+      <!-- RIWAYAT -->
+      <section id="page-history" class="page" hidden>
+        <header class="page-heading">
+          <div>
+            <span class="eyebrow">TRANSACTION RECORD</span>
+            <h1>Riwayat Transaksi</h1>
+            <p>Daftar transaksi penjualan GameStore.</p>
+          </div>
+        </header>
+
+        <div class="panel table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID Transaksi</th>
+                <th>Pelanggan</th>
+                <th>Pembayaran</th>
+                <th>Total</th>
+                <th>Tanggal</th>
+              </tr>
+            </thead>
+            <tbody id="historyTable"></tbody>
+          </table>
+        </div>
+      </section>
+
+
+      <!-- LAPORAN -->
+      <section id="page-reports" class="page" hidden>
+        <header class="page-heading">
+          <div>
+            <span class="eyebrow">BUSINESS REPORT</span>
+            <h1>Laporan Penjualan</h1>
+            <p>Ringkasan hasil penjualan GameStore.</p>
+          </div>
+        </header>
+
+        <div class="premium-stats report-stats">
+          <article class="stat-card stat-blue">
+            <div class="stat-card-top">
+              <span>Jumlah Transaksi</span>
+              <span class="stat-icon">🧾</span>
+            </div>
+            <strong id="reportCount">0</strong>
+          </article>
+
+          <article class="stat-card stat-gold">
+            <div class="stat-card-top">
+              <span>Total Pendapatan</span>
+              <span class="stat-icon">💰</span>
+            </div>
+            <strong id="reportIncome">Rp0</strong>
+          </article>
+        </div>
+
+        <button id="refreshReports" class="outline-button" type="button">
+          Perbarui Laporan
+        </button>
+      </section>
+
+    </main>
+  </section>
+
+  <!-- Jalankan app.js setelah elemen HTML tersedia -->
+  <script src="./app.js"></script>
+</body>
+</html>
