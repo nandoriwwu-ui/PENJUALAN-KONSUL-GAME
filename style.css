@@ -824,3 +824,143 @@ th {
     padding: 5px;
   }
 }
+
+
+/* =====================================
+   HALAMAN LAPORAN PENJUALAN
+===================================== */
+
+#page-reports {
+  width: 100%;
+  min-width: 0;
+}
+
+#page-reports .page-heading {
+  margin-bottom: 22px;
+}
+
+#page-reports .stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 20px 0;
+}
+
+#page-reports .stat-card {
+  border-left: 5px solid #2455a4;
+}
+
+#page-reports .stat-card strong {
+  display: block;
+  margin-top: 8px;
+  color: #14213d;
+  font-size: 26px;
+  overflow-wrap: anywhere;
+}
+
+#page-reports .panel {
+  padding: 22px;
+  margin-top: 22px;
+  border: 1px solid #e7ebf1;
+}
+
+#page-reports .panel h2 {
+  color: #14213d;
+  margin-bottom: 18px;
+}
+
+.report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 18px 0;
+}
+
+#refreshReports {
+  background: #2455a4;
+}
+
+#downloadReport {
+  background: #16803c;
+}
+
+#printReport {
+  background: #52627a;
+}
+
+#reportPrintArea {
+  width: 100%;
+  min-width: 750px;
+  border-collapse: collapse;
+  background: white;
+}
+
+#reportPrintArea th {
+  padding: 14px;
+  color: white;
+  background: #14213d;
+  white-space: nowrap;
+}
+
+#reportPrintArea td {
+  padding: 13px;
+  border-bottom: 1px solid #e7ebf1;
+}
+
+#reportPrintArea tbody tr:hover {
+  background: #f5f8fc;
+}
+
+#reportMessage {
+  margin: 12px 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+/* TAMPILAN LAPORAN DI HP */
+@media (max-width: 600px) {
+  #page-reports .stats {
+    grid-template-columns: 1fr;
+  }
+
+  #page-reports .panel {
+    padding: 14px;
+  }
+
+  .report-actions {
+    flex-direction: column;
+  }
+
+  .report-actions button {
+    width: 100%;
+  }
+}
+
+/* CETAK LAPORAN */
+@media print {
+  body {
+    background: white !important;
+  }
+
+  body * {
+    visibility: hidden;
+  }
+
+  #reportPrintArea,
+  #reportPrintArea * {
+    visibility: visible;
+  }
+
+  #reportPrintArea {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    min-width: 0;
+  }
+
+  #reportPrintArea th {
+    color: black !important;
+    background: #eeeeee !important;
+  }
+}
+
+
