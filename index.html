@@ -35,7 +35,7 @@
   <!-- APLIKASI -->
   <section id="appScreen" class="app-screen" hidden>
 
-    <!-- DASHBOARD ADMINISTRATOR -->
+    <!-- SIDEBAR ADMIN -->
     <aside class="sidebar">
       <div>
         <h2>🎮 GameStore</h2>
@@ -205,20 +205,71 @@
         </div>
       </section>
 
-      <!-- LAPORAN -->
+      <!-- LAPORAN PENJUALAN -->
       <section id="page-reports" class="page" hidden>
-        <h1>Laporan Penjualan</h1>
+        <div class="page-heading">
+          <div>
+            <h1>Laporan Penjualan</h1>
+            <p>Ringkasan dan daftar seluruh transaksi penjualan GameStore.</p>
+          </div>
+        </div>
+
         <div class="stats">
           <article class="stat-card">
             <span>Jumlah Transaksi</span>
             <strong id="reportCount">0</strong>
           </article>
+
           <article class="stat-card">
             <span>Total Pendapatan</span>
             <strong id="reportIncome">Rp0</strong>
           </article>
         </div>
-        <button id="refreshReports" class="secondary-button">Perbarui Laporan</button>
+
+        <div class="panel">
+          <h2>Unduh Laporan</h2>
+          <p>Pilih format laporan yang ingin disimpan.</p>
+
+          <div class="report-actions">
+            <button id="refreshReports" class="secondary-button" type="button">
+              Perbarui Laporan
+            </button>
+
+            <button id="downloadReport" type="button">
+              Download Excel (CSV)
+            </button>
+
+            <button id="printReport" class="secondary-button" type="button">
+              Cetak / Simpan PDF
+            </button>
+          </div>
+
+          <p id="reportMessage" class="message"></p>
+        </div>
+
+        <div class="panel">
+          <h2>Daftar Transaksi Penjualan</h2>
+
+          <div class="table-wrap">
+            <table id="reportPrintArea">
+              <thead>
+                <tr>
+                  <th>ID Transaksi</th>
+                  <th>Nama Pelanggan</th>
+                  <th>Metode Pembayaran</th>
+                  <th>Total Penjualan</th>
+                  <th>Tanggal Transaksi</th>
+                </tr>
+              </thead>
+
+              <tbody id="reportTable">
+                <tr>
+                  <td colspan="5">Belum ada data laporan.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </section>
 
     </main>
