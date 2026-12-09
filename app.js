@@ -1,127 +1,197 @@
-
-document.addEventListener("DOMContentLoaded", async () => {
+document.addEventListener("DOMContentLoaded", () => {
   const $ = (id) => document.getElementById(id);
 
-  // ==================================================
-  // 1. KONEKSI SUPABASE
-  // ==================================================
+  // =====================================
+  // FORMAT DAN PESAN
+  // =====================================
 
-  const URL = window.GAMESTORE_SUPABASE_URL;
-  const KEY = window.GAMESTORE_SUPABASE_ANON_KEY;
-
-  if (!window.supabase || !URL || !KEY) {
-    alert("Koneksi Supabase belum tersedia. Periksa config.js dan urutan script di index.html.");
-    return;
-  }
-
-  const db = window.supabase.createClient(URL, KEY);
-
-  // ==================================================
-  // 2. VARIABEL APLIKASI
-  // ==================================================
-
-  let currentUser = null;
-  let currentProfile = null;
-  let currentRole = "";
-  let products = [];
-  let transactions = [];
-  let cart = [];
-  let activeCategory = "Semua";
-
-  const BUCKET_NAME = "product-images";
-
-  // ==================================================
-  // 3. FORMAT DAN PESAN
-  // ==================================================
-
-  const rupiah = (value) => {
-    return new Intl.NumberFormat("id-ID", {
+  const rupiah = (value) =>
+    new Intl.NumberFormat("id-ID", {
       style: "currency",
       currency: "IDR",
       maximumFractionDigits: 0
     }).format(Number(value || 0));
-  };
 
-  const showMessage = (id, message, success = false) => {
+  function showMessage(id, message, success = false) {
     const element = $(id);
     if (!element) return;
 
     element.textContent = message;
-    element.style.color = success ? "green" : "red";
-  };
-
-  const escapeHTML = (value) => {
-    return String(value ?? "").replace(/[&<>"']/g, (char) => ({
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#039;"
-    })[char]);
-  };
-
-  const getProductName = (product) =>
-    product.name || product.product_name || "Produk";
-
-  const getProductImage = (product) =>
-    product.image_url || product.image || "";
-
-  const getTransactionTotal = (transaction) =>
-    Number(
-      transaction.total_amount ??
-      transaction.total_price ??
-      transaction.total ??
-      0
-    );
-
-  // ==================================================
-  // 4. TAMPILAN LOGIN DAN APLIKASI
-  // ==================================================
+    element.style.color = success ? "#16803c" : "#b42318";
+  }
 
   function showLogin() {
-    if ($("loginScreen")) $("loginScreen").style.display = "flex";
-    if ($("appScreen")) $("appScreen").style.display = "none";
-    if ($("customerStore")) $("customerStore").style.display = "none";
+    $("loginScreen").hidden = false;
+    $("appScreen").hidden = true;
   }
 
-  function showApplication() {
-    if ($("loginScreen")) $("loginScreen").style.display = "none";
+  // =====================================
+  // HUBUNGAN SUPABASE
+  // =====================================
 
-    if (currentRole === "admin") {
-      if ($("appScreen")) $("appScreen").style.display = "block";
-      if ($("customerStore")) $("customerStore").style.display = "none";
-
-      if ($("userEmail")) {
-        $("userEmail").textContent = currentUser.email;
-      }
-
-      if ($("userRole")) {
-        $("userRole").textContent = "Administrator";
-      }
-
-      openPage("dashboard");
-    } else {
-      if ($("appScreen")) $("appScreen").style.display = "none";
-      if ($("customerStore")) $("customerStore").style.display = "block";
-
-      if ($("userEmail")) {
-        $("userEmail").textContent = currentUser.email;
-      }
-
-      loadStoreProducts();
-    }
+  if (
+    !window.supabase ||
+    !window.GAMESTORE_SUPABASE_URL ||
+    !window.GAMESTORE_SUPABASE_ANON_KEY
+  ) {
+    showLogin();
+    showMessage(
+      "loginMessage",
+      "Supabase belum terhubung. Periksa config.js."
+    );
+    return;
   }
 
-  function openPage(pageName) {
-    document.querySelectorAll("[id^='page-']").forEach((page) => {
-      page.style.display = "none";
+  const db = window.supabase.createClient(
+    window.GAMESTORE_SUPABASE_URL,
+    window.GAMESTORE_SUPABASE_ANON_KEY
+  );
+
+  let currentUser = null;
+  let currentRole = "customer";
+  let products = [];
+  let cart = [];
+  let activeCategory = "Semua";
+
+  // =====================================
+  // TAMPILAN ADMIN DAN PELANGGAN
+  // =====================================
+
+  function showApplication(user, role) {
+    $("loginScreen").hidden = true;
+    $("appScreen").hidden = false;
+
+    $("userEmail").textContent = user.email || "";
+    $("userRole").textContent =
+      role === "admin" ? "Administrator" : "Pelanggan";
+
+    const isAdmin = role === "admin";
+
+    const sidebar = document.querySelector(".sidebar");
+    const mainContent = document.querySelector(".main-content");
+    const customerStore = $("customerStore");
+
+    if (sidebar) sidebar.hidden = !isAdmin;
+    if (mainContent) mainContent.hidden = !isAdmin;
+    if (customerStore) customerStore.hidden = isAdmin;
+
+    document.querySelectorAll("[data-page]").forEach((button) => {
+      button.hidden = !isAdmin;
     });
 
-    const selectedPage = $("page-" + pageName);
-
-    if (selectedPage) {
-      selectedPage.style.display = "block";
+    if (isAdmin) {
+      openPage("dashboard");
     }
+  }
+
+  // =====================================
+  // PROFIL AKUN
+  // =====================================
+
+  async function getProfile(user) {
+    const { data, error } = await db
+      .from("profiles")
+      .select("id, email, role")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (error) throw error;
+
+    if (!data) {
+      throw new Error(
+        "Profil akun belum ada. Periksa tabel profiles di Supabase."
+      );
+    }
+
+    return data;
+  }
+
+  // =====================================
+  // MEMUAT AKUN
+  // =====================================
+
+  async function loadUser(user) {
+    const profile = await getProfile(user);
+
+    currentUser = user;
+    currentRole = profile.role;
+
+    showApplication(user, currentRole);
+
+    if (currentRole === "admin") {
+      await refreshAll();
+    } else {
+      await loadProducts();
+      renderStoreProducts();
+      renderCart();
+    }
+  }
+
+  // =====================================
+  // LOGIN
+  // =====================================
+
+  $("loginForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const email = $("email").value.trim();
+    const password = $("password").value;
+    const button = $("loginButton");
+
+    button.disabled = true;
+    button.textContent = "Memeriksa...";
+
+    showMessage(
+      "loginMessage",
+      "Menghubungkan ke Supabase..."
+    );
+
+    try {
+      const { data, error } = await db.auth.signInWithPassword({
+        email,
+        password
+      });
+
+      if (error) throw error;
+
+      if (!data.user) {
+        throw new Error("Akun tidak ditemukan.");
+      }
+
+      await loadUser(data.user);
+
+      showMessage("loginMessage", "", true);
+
+    } catch (error) {
+      console.error("Login gagal:", error);
+
+      showMessage(
+        "loginMessage",
+        "Login gagal: " + error.message
+      );
+
+      await db.auth.signOut();
+      showLogin();
+
+    } finally {
+      button.disabled = false;
+      button.textContent = "Masuk";
+    }
+  });
+
+  // =====================================
+  // NAVIGASI ADMIN
+  // =====================================
+
+  function openPage(pageName) {
+    if (currentRole !== "admin") return;
+
+    document.querySelectorAll(".page").forEach((page) => {
+      page.hidden = true;
+    });
+
+    const selected = $("page-" + pageName);
+    if (selected) selected.hidden = false;
 
     document.querySelectorAll("[data-page]").forEach((button) => {
       button.classList.toggle(
@@ -129,119 +199,1143 @@ document.addEventListener("DOMContentLoaded", async () => {
         button.dataset.page === pageName
       );
     });
-
-    if (pageName === "dashboard") refreshDashboard();
-    if (pageName === "products") loadProducts();
-    if (pageName === "history") loadHistory();
-    if (pageName === "reports") loadReports();
   }
 
   document.querySelectorAll("[data-page]").forEach((button) => {
-    button.addEventListener("click", () => {
-      openPage(button.dataset.page);
+    button.addEventListener("click", async () => {
+      const page = button.dataset.page;
+
+      openPage(page);
+
+      try {
+        if (page === "products") await loadProducts();
+        if (page === "transactions") await loadProducts();
+        if (page === "history") await loadHistory();
+        if (page === "reports") await loadReports();
+
+      } catch (error) {
+        console.error(error);
+        alert("Gagal memuat halaman: " + error.message);
+      }
     });
   });
 
-  // ==================================================
-  // 5. MEMUAT PROFIL PENGGUNA
-  // ==================================================
+  // =====================================
+  // PREVIEW FOTO PRODUK
+  // =====================================
 
-  async function loadUser(user) {
-    currentUser = user;
+  $("productImage").addEventListener("change", () => {
+    const file = $("productImage").files[0];
+    const preview = $("productImagePreview");
 
-    const { data, error } = await db
-      .from("profiles")
-      .select("id, email, role")
-      .eq("id", user.id)
-      .maybeSingle();
-
-    if (error) {
-      throw new Error("Gagal membaca profil: " + error.message);
+    if (!file) {
+      preview.hidden = true;
+      preview.removeAttribute("src");
+      return;
     }
 
-    if (!data) {
-      throw new Error(
-        "Profil pengguna belum ditemukan. Periksa tabel profiles dan pastikan ID profil sama dengan ID pengguna Auth."
+    const allowed = [
+      "image/jpeg",
+      "image/png",
+      "image/webp"
+    ];
+
+    if (!allowed.includes(file.type)) {
+      showMessage(
+        "productMessage",
+        "Foto harus JPG, PNG, atau WEBP."
       );
+
+      $("productImage").value = "";
+      preview.hidden = true;
+      return;
     }
 
-    currentProfile = data;
-    currentRole = String(data.role || "").toLowerCase();
+    if (file.size > 5 * 1024 * 1024) {
+      showMessage(
+        "productMessage",
+        "Ukuran foto maksimal 5 MB."
+      );
 
-    if (currentRole !== "admin" && currentRole !== "customer") {
-      throw new Error("Role akun tidak dikenali: " + currentRole);
+      $("productImage").value = "";
+      preview.hidden = true;
+      return;
     }
 
-    showApplication();
+    preview.src = URL.createObjectURL(file);
+    preview.hidden = false;
+  });
 
-    if (currentRole === "admin") {
-      await refreshAll();
-    } else {
-      await loadStoreProducts();
+  // =====================================
+  // UPLOAD FOTO KE SUPABASE STORAGE
+  // =====================================
+
+  async function uploadProductImage(file) {
+    if (!file) return null;
+
+    const allowed = [
+      "image/jpeg",
+      "image/png",
+      "image/webp"
+    ];
+
+    if (!allowed.includes(file.type)) {
+      throw new Error("Gunakan foto JPG, PNG, atau WEBP.");
     }
+
+    if (file.size > 5 * 1024 * 1024) {
+      throw new Error("Ukuran foto maksimal 5 MB.");
+    }
+
+    const extension =
+      file.type === "image/jpeg" ? "jpg" :
+      file.type === "image/png" ? "png" : "webp";
+
+    const filePath = `${crypto.randomUUID()}.${extension}`;
+
+    const { error } = await db.storage
+      .from("product-images")
+      .upload(filePath, file, {
+        contentType: file.type,
+        upsert: false
+      });
+
+    if (error) throw error;
+
+    const { data } = db.storage
+      .from("product-images")
+      .getPublicUrl(filePath);
+
+    return data.publicUrl;
   }
 
-  // ==================================================
-  // 6. LOGIN
-  // ==================================================
+  // =====================================
+  // MEMUAT PRODUK DARI DATABASE
+  // =====================================
 
-  if ($("loginForm")) {
-    $("loginForm").addEventListener("submit", async (event) => {
-      event.preventDefault();
+  async function loadProducts() {
+    const { data, error } = await db
+      .from("products")
+      .select("id, name, category, price, stock, image_url")
+      .order("id");
 
-      const email = $("email")?.value.trim();
-      const password = $("password")?.value;
+    if (error) throw error;
 
-      if (!email || !password) {
-        showMessage("loginMessage", "Masukkan email dan password.");
-        return;
+    products = data || [];
+
+    renderProducts();
+    fillProductOptions();
+  }
+
+  // =====================================
+  // TAMPILAN DATA BARANG ADMIN
+  // =====================================
+
+  function renderProducts() {
+    const table = $("productsTable");
+    if (!table) return;
+
+    table.innerHTML = "";
+
+    products.forEach((product) => {
+      const row = document.createElement("tr");
+
+      const photoCell = document.createElement("td");
+
+      if (product.image_url) {
+        const image = document.createElement("img");
+
+        image.src = product.image_url;
+        image.alt = product.name;
+        image.className = "product-photo";
+        image.loading = "lazy";
+
+        image.onerror = () => {
+          photoCell.textContent = "Foto gagal dimuat";
+          photoCell.className = "no-image";
+        };
+
+        photoCell.appendChild(image);
+      } else {
+        photoCell.textContent = "Belum ada foto";
+        photoCell.className = "no-image";
       }
 
-      const button = $("loginButton");
+      row.appendChild(photoCell);
 
-      if (button) {
-        button.disabled = true;
-        button.textContent = "Memeriksa...";
-      }
+      [
+        product.name,
+        product.category || "-",
+        rupiah(product.price),
+        product.stock
+      ].forEach((value) => {
+        const cell = document.createElement("td");
+        cell.textContent = value;
+        row.appendChild(cell);
+      });
 
-      showMessage("loginMessage", "");
+      const actionCell = document.createElement("td");
 
-      try {
-        const { data, error } = await db.auth.signInWithPassword({
-          email,
-          password
+      if (currentRole === "admin") {
+        const group = document.createElement("div");
+        group.className = "action-buttons";
+
+        const uploadButton = document.createElement("button");
+        uploadButton.textContent = "Upload Foto";
+        uploadButton.className = "small-button";
+
+        uploadButton.addEventListener("click", () => {
+          chooseProductPhoto(product);
         });
 
-        if (error) throw error;
+        const deleteButton = document.createElement("button");
+        deleteButton.textContent = "Hapus";
+        deleteButton.className = "small-button delete-button";
 
-        await loadUser(data.user);
+        deleteButton.addEventListener("click", () => {
+          deleteProduct(product);
+        });
 
-        showMessage("loginMessage", "Login berhasil.", true);
-
-      } catch (error) {
-        console.error("LOGIN ERROR:", error);
-
-        showLogin();
-
-        showMessage(
-          "loginMessage",
-          "Login gagal: " + error.message
-        );
-
-      } finally {
-        if (button) {
-          button.disabled = false;
-          button.textContent = "Masuk";
-        }
+        group.append(uploadButton, deleteButton);
+        actionCell.appendChild(group);
+      } else {
+        actionCell.textContent = "Pelanggan";
       }
+
+      row.appendChild(actionCell);
+      table.appendChild(row);
     });
   }
 
-  // ==================================================
-  // 7. LOGOUT
-  // ==================================================
+  // =====================================
+  // PILIH PRODUK UNTUK TRANSAKSI ADMIN
+  // =====================================
 
-  async function logout() {
+  function fillProductOptions() {
+    const select = $("transactionProduct");
+    if (!select) return;
+
+    const previous = select.value;
+
+    select.innerHTML =
+      '<option value="">Pilih produk</option>';
+
+    products.forEach((product) => {
+      const option = document.createElement("option");
+
+      option.value = String(product.id);
+      option.textContent =
+        `${product.name} - ${rupiah(product.price)} (Stok: ${product.stock})`;
+
+      option.disabled = Number(product.stock) <= 0;
+
+      select.appendChild(option);
+    });
+
+    if (previous) select.value = previous;
+  }
+
+  // =====================================
+  // UPLOAD FOTO PRODUK YANG SUDAH ADA
+  // =====================================
+
+  function chooseProductPhoto(product) {
+    const input = document.createElement("input");
+
+    input.type = "file";
+    input.accept = "image/jpeg,image/png,image/webp";
+
+    input.addEventListener("change", async () => {
+      const file = input.files[0];
+      if (!file) return;
+
+      try {
+        const imageUrl = await uploadProductImage(file);
+
+        const { error } = await db
+          .from("products")
+          .update({ image_url: imageUrl })
+          .eq("id", product.id);
+
+        if (error) throw error;
+
+        alert("Foto produk berhasil disimpan.");
+        await refreshAll();
+
+      } catch (error) {
+        console.error(error);
+        alert("Upload foto gagal: " + error.message);
+      }
+    });
+
+    input.click();
+  }
+
+  // =====================================
+  // TAMBAH PRODUK
+  // =====================================
+
+  $("productForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    if (currentRole !== "admin") {
+      showMessage(
+        "productMessage",
+        "Hanya admin yang dapat menambah produk."
+      );
+      return;
+    }
+
+    const name = $("productName").value.trim();
+    const category = $("productCategory").value.trim();
+    const price = Number($("productPrice").value);
+    const stock = Number($("productStock").value);
+    const file = $("productImage").files[0];
+
+    if (
+      !name ||
+      !Number.isFinite(price) ||
+      price < 0 ||
+      !Number.isInteger(stock) ||
+      stock < 0
+    ) {
+      showMessage(
+        "productMessage",
+        "Periksa nama, harga, dan stok produk."
+      );
+      return;
+    }
+
+    const button = $("saveProductButton");
+    button.disabled = true;
+    button.textContent = "Menyimpan...";
+
+    try {
+      let imageUrl = null;
+
+      if (file) {
+        imageUrl = await uploadProductImage(file);
+      }
+
+      const { error } = await db
+        .from("products")
+        .insert({
+          name,
+          category,
+          price,
+          stock,
+          image_url: imageUrl
+        });
+
+      if (error) throw error;
+
+      $("productForm").reset();
+      $("productCategory").value = "Game Konsol";
+      $("productImagePreview").hidden = true;
+      $("productImagePreview").removeAttribute("src");
+
+      showMessage(
+        "productMessage",
+        "Produk berhasil disimpan.",
+        true
+      );
+
+      await refreshAll();
+
+    } catch (error) {
+      console.error(error);
+
+      showMessage(
+        "productMessage",
+        "Gagal menyimpan produk: " + error.message
+      );
+
+    } finally {
+      button.disabled = false;
+      button.textContent = "Simpan Produk";
+    }
+  });
+
+  // =====================================
+  // HAPUS PRODUK
+  // =====================================
+
+  async function deleteProduct(product) {
+    if (!confirm(`Hapus produk ${product.name}?`)) return;
+
+    try {
+      const { error } = await db
+        .from("products")
+        .delete()
+        .eq("id", product.id);
+
+      if (error) throw error;
+
+      alert("Produk berhasil dihapus.");
+      await refreshAll();
+
+    } catch (error) {
+      console.error(error);
+
+      alert(
+        "Gagal menghapus produk: " + error.message +
+        "\nProduk mungkin sudah digunakan dalam transaksi."
+      );
+    }
+  }
+
+  // =====================================
+  // TRANSAKSI ADMIN
+  // =====================================
+
+  $("transactionForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const customer = $("customerName").value.trim();
+    const productId = $("transactionProduct").value;
+    const quantity = Number($("quantity").value);
+    const payment = $("paymentMethod").value;
+
+    if (
+      !customer ||
+      !productId ||
+      !Number.isInteger(quantity) ||
+      quantity <= 0
+    ) {
+      showMessage(
+        "transactionMessage",
+        "Lengkapi data transaksi dengan benar."
+      );
+      return;
+    }
+
+    const button = $("saveTransactionButton");
+    button.disabled = true;
+    button.textContent = "Menyimpan...";
+
+    try {
+      const { data, error } = await db.rpc(
+        "create_game_sale",
+        {
+          p_customer_name: customer,
+          p_payment_method: payment,
+          p_product_id: productId,
+          p_quantity: quantity
+        }
+      );
+
+      if (error) throw error;
+
+      showMessage(
+        "transactionMessage",
+        "Transaksi berhasil. ID: " + data,
+        true
+      );
+
+      $("transactionForm").reset();
+      $("quantity").value = 1;
+
+      await refreshAll();
+
+    } catch (error) {
+      console.error("Transaksi gagal:", error);
+
+      showMessage(
+        "transactionMessage",
+        "Transaksi gagal: " + error.message
+      );
+
+    } finally {
+      button.disabled = false;
+      button.textContent = "Simpan Transaksi";
+    }
+  });
+
+  // =====================================
+  // TOKO ONLINE PELANGGAN
+  // =====================================
+
+  function renderStoreProducts() {
+    const grid = $("storeProductGrid");
+    if (!grid) return;
+
+    grid.innerHTML = "";
+
+    const search = ($("storeSearch")?.value || "")
+      .trim()
+      .toLowerCase();
+
+    const shown = products.filter((product) => {
+      const category = String(product.category || "").toLowerCase();
+
+      const matchesCategory =
+        activeCategory === "Semua" ||
+        (activeCategory === "Sony PlayStation" &&
+          category.includes("playstation")) ||
+        (activeCategory === "Nintendo" &&
+          category.includes("nintendo")) ||
+        (activeCategory === "Aksesoris" &&
+          category.includes("aksesoris"));
+
+      const matchesSearch =
+        `${product.name} ${product.category || ""}`
+          .toLowerCase()
+          .includes(search);
+
+      return matchesCategory && matchesSearch;
+    });
+
+    $("storeProductCount").textContent =
+      `${shown.length} produk`;
+
+    if (!shown.length) {
+      grid.innerHTML =
+        "<p>Produk tidak ditemukan. Coba pencarian lain.</p>";
+      return;
+    }
+
+    shown.forEach((product) => {
+      const card = document.createElement("article");
+      card.className = "store-product-card";
+
+      const imageWrap = document.createElement("div");
+      imageWrap.className = "store-product-image";
+
+      if (product.image_url) {
+        const image = document.createElement("img");
+
+        image.src = product.image_url;
+        image.alt = product.name;
+        image.loading = "lazy";
+
+        image.onerror = () => {
+          imageWrap.innerHTML =
+            '<span class="store-image-placeholder">🎮</span>';
+        };
+
+        imageWrap.appendChild(image);
+      } else {
+        const placeholder = document.createElement("span");
+        placeholder.className = "store-image-placeholder";
+        placeholder.textContent = "🎮";
+        imageWrap.appendChild(placeholder);
+      }
+
+      const info = document.createElement("div");
+      info.className = "store-product-info";
+
+      const category = document.createElement("small");
+      category.className = "product-category";
+      category.textContent = product.category || "Game Konsol";
+
+      const name = document.createElement("h3");
+      name.textContent = product.name;
+
+      const price = document.createElement("strong");
+      price.className = "store-product-price";
+      price.textContent = rupiah(product.price);
+
+      const stock = document.createElement("small");
+      stock.className = "store-product-stock";
+      stock.textContent =
+        Number(product.stock) > 0
+          ? `Stok tersedia: ${product.stock}`
+          : "Stok habis";
+
+      const add = document.createElement("button");
+      add.className = "add-cart-button";
+      add.type = "button";
+      add.textContent =
+        Number(product.stock) > 0
+          ? "Tambah ke Keranjang"
+          : "Stok Habis";
+      add.disabled = Number(product.stock) <= 0;
+
+      add.addEventListener("click", () => addToCart(product));
+
+      info.append(category, name, price, stock, add);
+      card.append(imageWrap, info);
+      grid.appendChild(card);
+    });
+  }
+
+  // =====================================
+  // TAMBAH KE KERANJANG
+  // =====================================
+
+  function addToCart(product) {
+    const existing = cart.find(
+      (item) => String(item.id) === String(product.id)
+    );
+
+    if (existing) {
+      if (existing.quantity >= Number(product.stock)) {
+        $("storeMessage").textContent =
+          "Jumlah keranjang sudah mencapai stok tersedia.";
+        return;
+      }
+
+      existing.quantity += 1;
+
+    } else {
+      cart.push({
+        ...product,
+        quantity: 1
+      });
+    }
+
+    $("storeMessage").textContent =
+      `${product.name} ditambahkan ke keranjang.`;
+
+    renderCart();
+  }
+
+  // =====================================
+  // TAMPILAN KERANJANG
+  // =====================================
+
+  function renderCart() {
+    const container = $("cartItems");
+    if (!container) return;
+
+    container.innerHTML = "";
+
+    const count = cart.reduce(
+      (sum, item) => sum + item.quantity,
+      0
+    );
+
+    $("cartCount").textContent = count;
+
+    if (!cart.length) {
+      container.innerHTML = "<p>Keranjang masih kosong.</p>";
+    } else {
+      cart.forEach((item) => {
+        const row = document.createElement("div");
+        row.className = "cart-item";
+
+        const details = document.createElement("div");
+
+        const name = document.createElement("strong");
+        name.textContent = item.name;
+
+        const price = document.createElement("small");
+        price.textContent =
+          `${rupiah(item.price)} × ${item.quantity}`;
+
+        details.append(name, price);
+
+        const controls = document.createElement("div");
+        controls.className = "cart-quantity";
+
+        const minus = document.createElement("button");
+        minus.type = "button";
+        minus.textContent = "−";
+        minus.addEventListener("click", () => {
+          changeCartQuantity(item.id, -1);
+        });
+
+        const quantity = document.createElement("span");
+        quantity.textContent = item.quantity;
+
+        const plus = document.createElement("button");
+        plus.type = "button";
+        plus.textContent = "+";
+        plus.disabled =
+          item.quantity >= Number(item.stock);
+
+        plus.addEventListener("click", () => {
+          changeCartQuantity(item.id, 1);
+        });
+
+        controls.append(minus, quantity, plus);
+        row.append(details, controls);
+        container.appendChild(row);
+      });
+    }
+
+    const total = cart.reduce(
+      (sum, item) =>
+        sum + Number(item.price) * item.quantity,
+      0
+    );
+
+    $("cartTotal").textContent = rupiah(total);
+    $("checkoutButton").disabled = !cart.length;
+  }
+
+  function changeCartQuantity(productId, change) {
+    const item = cart.find(
+      (entry) => String(entry.id) === String(productId)
+    );
+
+    if (!item) return;
+
+    item.quantity += change;
+
+    if (item.quantity <= 0) {
+      cart = cart.filter(
+        (entry) => String(entry.id) !== String(productId)
+      );
+    }
+
+    if (item && item.quantity > Number(item.stock)) {
+      item.quantity = Number(item.stock);
+    }
+
+    renderCart();
+  }
+
+  // =====================================
+  // FILTER KATEGORI DAN PENCARIAN
+  // =====================================
+
+  document.querySelectorAll(".category-button").forEach((button) => {
+    button.addEventListener("click", () => {
+      activeCategory = button.dataset.category;
+
+      document.querySelectorAll(".category-button").forEach((item) => {
+        item.classList.toggle("active", item === button);
+      });
+
+      renderStoreProducts();
+    });
+  });
+
+  $("storeSearch")?.addEventListener(
+    "input",
+    renderStoreProducts
+  );
+
+  $("storeSearchButton")?.addEventListener(
+    "click",
+    renderStoreProducts
+  );
+
+  $("cartToggle")?.addEventListener("click", () => {
+    $("cartPanel").hidden = false;
+  });
+
+  $("cartClose")?.addEventListener("click", () => {
+    $("cartPanel").hidden = true;
+  });
+
+  // =====================================
+  // CHECKOUT PELANGGAN
+  // =====================================
+
+  $("checkoutButton")?.addEventListener("click", async () => {
+    if (!cart.length || !currentUser) return;
+
+    const button = $("checkoutButton");
+    button.disabled = true;
+    button.textContent = "Memproses...";
+
+    showMessage(
+      "checkoutMessage",
+      "Sedang menyimpan pesanan..."
+    );
+
+    const customerName =
+      currentUser.user_metadata?.full_name ||
+      currentUser.email?.split("@")[0] ||
+      "Pelanggan";
+
+    const payment = $("cartPayment").value;
+
+    try {
+      for (const item of cart) {
+        const { error } = await db.rpc(
+          "create_game_sale",
+          {
+            p_customer_name: customerName,
+            p_payment_method: payment,
+            p_product_id: String(item.id),
+            p_quantity: item.quantity
+          }
+        );
+
+        if (error) throw error;
+      }
+
+      cart = [];
+      renderCart();
+
+      await loadProducts();
+      renderStoreProducts();
+
+      showMessage(
+        "checkoutMessage",
+        "Pesanan berhasil dibuat. Terima kasih sudah berbelanja!",
+        true
+      );
+
+    } catch (error) {
+      console.error("Checkout gagal:", error);
+
+      showMessage(
+        "checkoutMessage",
+        "Pesanan gagal: " + error.message
+      );
+
+    } finally {
+      button.disabled = cart.length === 0;
+      button.textContent = "Buat Pesanan";
+    }
+  });
+
+  // =====================================
+  // RIWAYAT TRANSAKSI
+  // =====================================
+
+  async function loadHistory() {
+    let query = db
+      .from("transactions")
+      .select(
+        "id, user_id, customer_name, payment_method, total, created_at"
+      )
+      .order("created_at", { ascending: false });
+
+    if (currentRole !== "admin") {
+      query = query.eq("user_id", currentUser.id);
+    }
+
+    const { data, error } = await query;
+
+    if (error) throw error;
+
+    const table = $("historyTable");
+    if (!table) return;
+
+    table.innerHTML = "";
+
+    (data || []).forEach((transaction) => {
+      const row = document.createElement("tr");
+
+      const values = [
+        transaction.id,
+        transaction.customer_name,
+        transaction.payment_method,
+        rupiah(transaction.total),
+        new Date(transaction.created_at).toLocaleString("id-ID")
+      ];
+
+      values.forEach((value) => {
+        const cell = document.createElement("td");
+        cell.textContent = value;
+        row.appendChild(cell);
+      });
+
+      table.appendChild(row);
+    });
+  }
+
+  // =====================================
+  // LAPORAN PENJUALAN - 80 TRANSAKSI
+  // =====================================
+
+  async function loadReports() {
+    if (currentRole !== "admin") return;
+
+    const table = $("reportTable");
+    const message = $("reportMessage");
+
+    if (!table) {
+      console.error("Elemen reportTable tidak ditemukan.");
+      return;
+    }
+
+    table.innerHTML = "";
+
+    if (message) {
+      message.textContent = "Memuat laporan penjualan...";
+      message.style.color = "#555";
+    }
+
+    try {
+      const { data, error } = await db
+        .from("transactions")
+        .select(
+          "id, customer_name, payment_method, total, created_at"
+        )
+        .order("created_at", { ascending: false })
+        .limit(80);
+
+      if (error) throw error;
+
+      const rows = data || [];
+
+      const income = rows.reduce(
+        (sum, item) => sum + Number(item.total || 0),
+        0
+      );
+
+      if ($("reportCount")) {
+        $("reportCount").textContent = rows.length;
+      }
+
+      if ($("reportIncome")) {
+        $("reportIncome").textContent = rupiah(income);
+      }
+
+      if (rows.length === 0) {
+        table.innerHTML = `
+          <tr>
+            <td colspan="5" style="text-align:center;">
+              Belum ada transaksi penjualan.
+            </td>
+          </tr>
+        `;
+
+        if (message) {
+          message.textContent =
+            "Belum ada data transaksi di database.";
+        }
+
+        return;
+      }
+
+      rows.forEach((transaction) => {
+        const row = document.createElement("tr");
+
+        const values = [
+          transaction.id,
+          transaction.customer_name || "-",
+          transaction.payment_method || "-",
+          rupiah(transaction.total),
+          transaction.created_at
+            ? new Date(transaction.created_at).toLocaleString("id-ID")
+            : "-"
+        ];
+
+        values.forEach((value) => {
+          const cell = document.createElement("td");
+          cell.textContent = value;
+          row.appendChild(cell);
+        });
+
+        table.appendChild(row);
+      });
+
+      if (message) {
+        message.textContent =
+          `Berhasil memuat ${rows.length} transaksi terbaru.`;
+        message.style.color = "#16803c";
+      }
+
+    } catch (error) {
+      console.error("Gagal memuat laporan:", error);
+
+      if (message) {
+        message.textContent =
+          "Gagal memuat laporan: " + error.message;
+        message.style.color = "#b42318";
+      }
+
+      throw error;
+    }
+  }
+
+  // =====================================
+  // DASHBOARD ADMIN
+  // =====================================
+
+  async function refreshAll() {
+    await loadProducts();
+    await loadHistory();
+
+    const { data, error } = await db
+      .from("transactions")
+      .select("total");
+
+    if (error) throw error;
+
+    const rows = data || [];
+
+    $("totalProducts").textContent = products.length;
+
+    $("totalStock").textContent = products.reduce(
+      (sum, product) =>
+        sum + Number(product.stock || 0),
+      0
+    );
+
+    $("totalTransactions").textContent = rows.length;
+
+    const totalSales = rows.reduce(
+      (sum, item) =>
+        sum + Number(item.total || 0),
+      0
+    );
+
+    $("totalSales").textContent = rupiah(totalSales);
+
+    if ($("reportCount")) {
+      $("reportCount").textContent = rows.length;
+    }
+
+    if ($("reportIncome")) {
+      $("reportIncome").textContent = rupiah(totalSales);
+    }
+  }
+
+  $("refreshDashboard").addEventListener("click", async () => {
+    try {
+      await refreshAll();
+      alert("Data dashboard berhasil diperbarui.");
+    } catch (error) {
+      alert("Gagal memperbarui data: " + error.message);
+    }
+  });
+
+  $("refreshReports")?.addEventListener("click", async () => {
+    try {
+      await loadReports();
+    } catch (error) {
+      alert("Gagal memuat laporan: " + error.message);
+    }
+  });
+
+  // =====================================
+  // DOWNLOAD LAPORAN CSV
+  // =====================================
+
+  $("downloadReport")?.addEventListener("click", () => {
+    const table = $("reportPrintArea");
+
+    if (!table || !$("reportTable")?.children.length) {
+      alert("Belum ada laporan untuk diunduh.");
+      return;
+    }
+
+    const rows = Array.from(table.querySelectorAll("tr"));
+
+    const csv = rows.map((row) => {
+      return Array.from(row.querySelectorAll("th, td"))
+        .map((cell) => {
+          const value = cell.innerText.replace(/"/g, '""');
+          return `"${value}"`;
+        })
+        .join(",");
+    }).join("\n");
+
+    const blob = new Blob(
+      ["\uFEFF" + csv],
+      { type: "text/csv;charset=utf-8;" }
+    );
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "Laporan_Penjualan_GameStore.csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    URL.revokeObjectURL(url);
+  });
+
+  // =====================================
+  // CETAK / SIMPAN LAPORAN PDF
+  // =====================================
+
+  $("printReport")?.addEventListener("click", () => {
+    const report = $("reportPrintArea");
+
+    if (!report || !$("reportTable")?.children.length) {
+      alert("Belum ada laporan untuk dicetak.");
+      return;
+    }
+
+    const printWindow = window.open("", "_blank");
+
+    if (!printWindow) {
+      alert("Izinkan pop-up browser untuk mencetak laporan.");
+      return;
+    }
+
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html lang="id">
+      <head>
+        <meta charset="UTF-8">
+        <title>Laporan Penjualan GameStore</title>
+        <style>
+          body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+          }
+
+          h2 {
+            text-align: center;
+          }
+
+          table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+          }
+
+          th, td {
+            border: 1px solid #ccc;
+            padding: 8px;
+            text-align: left;
+            font-size: 12px;
+          }
+
+          th {
+            background: #eee;
+          }
+        </style>
+      </head>
+      <body>
+        <h2>Laporan Penjualan GameStore</h2>
+        ${report.outerHTML}
+      </body>
+      </html>
+    `);
+
+    printWindow.document.close();
+
+    printWindow.onload = () => {
+      printWindow.focus();
+      printWindow.print();
+    };
+  });
+
+  // =====================================
+  // LOGOUT ADMIN
+  // =====================================
+
+  $("logoutButton").addEventListener("click", async () => {
+    const { error } = await db.auth.signOut();
+
+    if (error) {
+      alert("Gagal logout: " + error.message);
+      return;
+    }
+
+    currentUser = null;
+    currentRole = "customer";
+    products = [];
+    cart = [];
+
+    $("loginForm").reset();
+    showLogin();
+
+    showMessage(
+      "loginMessage",
+      "Kamu sudah keluar dari aplikasi.",
+      true
+    );
+  });
+
+  // =====================================
+  // LOGOUT PELANGGAN
+  // =====================================
+
+  $("customerLogoutButton")?.addEventListener("click", async () => {
     const { error } = await db.auth.signOut();
 
     if (error) {
@@ -250,902 +1344,41 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     currentUser = null;
-    currentProfile = null;
-    currentRole = "";
+    currentRole = "customer";
     products = [];
-    transactions = [];
     cart = [];
 
+    $("loginForm").reset();
     showLogin();
-
-    if ($("loginForm")) $("loginForm").reset();
-    showMessage("loginMessage", "");
-  }
-
-  if ($("logoutButton")) {
-    $("logoutButton").addEventListener("click", logout);
-  }
-
-  if ($("customerLogoutButton")) {
-    $("customerLogoutButton").addEventListener("click", logout);
-  }
-
-  // ==================================================
-  // 8. MEMUAT DATA PRODUK
-  // ==================================================
-
-  async function loadProducts() {
-    const { data, error } = await db
-      .from("products")
-      .select("*");
-
-    if (error) {
-      console.error("PRODUCT ERROR:", error);
-      showMessage("productMessage", "Gagal memuat produk: " + error.message);
-      return;
-    }
-
-    products = data || [];
-
-    renderProductsTable();
-    updateProductSelect();
-    updateDashboardNumbers();
-  }
-
-  // ==================================================
-  // 9. TABEL DATA BARANG ADMIN
-  // ==================================================
-
-  function renderProductsTable() {
-    const table = $("productsTable");
-    if (!table) return;
-
-    if (products.length === 0) {
-      table.innerHTML = `
-        <tr>
-          <td colspan="7">Belum ada data produk.</td>
-        </tr>
-      `;
-      return;
-    }
-
-    table.innerHTML = products.map((product) => {
-      const image = getProductImage(product);
-
-      return `
-        <tr>
-          <td>
-            ${image
-              ? `<img src="${escapeHTML(image)}" width="55" height="55" style="object-fit:cover;border-radius:8px;">`
-              : "Tidak ada foto"}
-          </td>
-          <td>${escapeHTML(getProductName(product))}</td>
-          <td>${escapeHTML(product.category || "-")}</td>
-          <td>${rupiah(product.price)}</td>
-          <td>${Number(product.stock || 0)}</td>
-          <td>
-            <button type="button" class="delete-product"
-              data-id="${escapeHTML(product.id)}">
-              Hapus
-            </button>
-          </td>
-        </tr>
-      `;
-    }).join("");
-
-    table.querySelectorAll(".delete-product").forEach((button) => {
-      button.addEventListener("click", () => {
-        deleteProduct(button.dataset.id);
-      });
-    });
-  }
-
-  // ==================================================
-  // 10. UPLOAD FOTO PRODUK
-  // ==================================================
-
-  async function uploadProductImage(file) {
-    if (!file) return "";
-
-    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
-
-    if (!allowedTypes.includes(file.type)) {
-      throw new Error("Foto harus JPG, PNG, atau WEBP.");
-    }
-
-    if (file.size > 5 * 1024 * 1024) {
-      throw new Error("Ukuran foto maksimal 5 MB.");
-    }
-
-    const extension = file.name.split(".").pop().toLowerCase();
-    const fileName =
-      "produk-" + Date.now() + "-" +
-      Math.random().toString(36).slice(2) + "." + extension;
-
-    const { error } = await db.storage
-      .from(BUCKET_NAME)
-      .upload(fileName, file, {
-        cacheControl: "3600",
-        upsert: false
-      });
-
-    if (error) throw error;
-
-    const { data } = db.storage
-      .from(BUCKET_NAME)
-      .getPublicUrl(fileName);
-
-    return data.publicUrl;
-  }
-
-  if ($("productImage") && $("productImagePreview")) {
-    $("productImage").addEventListener("change", () => {
-      const file = $("productImage").files[0];
-
-      if (!file) {
-        $("productImagePreview").src = "";
-        return;
-      }
-
-      $("productImagePreview").src = URL.createObjectURL(file);
-    });
-  }
-
-  // ==================================================
-  // 11. TAMBAH PRODUK
-  // ==================================================
-
-  if ($("productForm")) {
-    $("productForm").addEventListener("submit", async (event) => {
-      event.preventDefault();
-
-      if (currentRole !== "admin") {
-        showMessage("productMessage", "Hanya admin yang dapat menambah produk.");
-        return;
-      }
-
-      const button = $("saveProductButton");
-
-      try {
-        if (button) {
-          button.disabled = true;
-          button.textContent = "Menyimpan...";
-        }
-
-        const name = $("productName")?.value.trim();
-        const category = $("productCategory")?.value;
-        const price = Number($("productPrice")?.value);
-        const stock = Number($("productStock")?.value);
-        const file = $("productImage")?.files[0];
-
-        if (!name || !category) {
-          throw new Error("Nama dan kategori produk harus diisi.");
-        }
-
-        if (!Number.isFinite(price) || price <= 0) {
-          throw new Error("Harga produk harus lebih dari 0.");
-        }
-
-        if (!Number.isInteger(stock) || stock < 0) {
-          throw new Error("Stok produk tidak valid.");
-        }
-
-        let imageUrl = "";
-
-        if (file) {
-          imageUrl = await uploadProductImage(file);
-        }
-
-        const { error } = await db
-          .from("products")
-          .insert([{
-            name,
-            category,
-            price,
-            stock,
-            image_url: imageUrl
-          }]);
-
-        if (error) throw error;
-
-        $("productForm").reset();
-
-        if ($("productImagePreview")) {
-          $("productImagePreview").src = "";
-        }
-
-        showMessage("productMessage", "Produk berhasil ditambahkan.", true);
-
-        await loadProducts();
-
-      } catch (error) {
-        console.error("ADD PRODUCT ERROR:", error);
-        showMessage("productMessage", "Gagal menambah produk: " + error.message);
-
-      } finally {
-        if (button) {
-          button.disabled = false;
-          button.textContent = "Simpan Produk";
-        }
-      }
-    });
-  }
-
-  // ==================================================
-  // 12. HAPUS PRODUK
-  // ==================================================
-
-  async function deleteProduct(id) {
-    if (currentRole !== "admin") return;
-
-    const confirmed = confirm("Apakah kamu yakin ingin menghapus produk ini?");
-    if (!confirmed) return;
-
-    const { error } = await db
-      .from("products")
-      .delete()
-      .eq("id", id);
-
-    if (error) {
-      alert("Produk gagal dihapus: " + error.message);
-      return;
-    }
-
-    alert("Produk berhasil dihapus.");
-    await refreshAll();
-  }
-
-  // ==================================================
-  // 13. PILIHAN PRODUK TRANSAKSI ADMIN
-  // ==================================================
-
-  function updateProductSelect() {
-    const select = $("transactionProduct");
-    if (!select) return;
-
-    select.innerHTML = `
-      <option value="">Pilih produk</option>
-      ${products.map((product) => `
-        <option value="${escapeHTML(product.id)}">
-          ${escapeHTML(getProductName(product))}
-          - ${rupiah(product.price)}
-          (Stok: ${Number(product.stock || 0)})
-        </option>
-      `).join("")}
-    `;
-  }
-
-  // ==================================================
-  // 14. TRANSAKSI ADMIN - UUID
-  // ==================================================
-
-  if ($("transactionForm")) {
-    $("transactionForm").addEventListener("submit", async (event) => {
-      event.preventDefault();
-
-      if (currentRole !== "admin") {
-        showMessage("transactionMessage", "Hanya admin yang dapat membuat transaksi.");
-        return;
-      }
-
-      const button = $("saveTransactionButton");
-
-      try {
-        if (button) {
-          button.disabled = true;
-          button.textContent = "Memproses...";
-        }
-
-        const customer = $("customerName")?.value.trim();
-        const productId = $("transactionProduct")?.value;
-        const quantity = Number($("quantity")?.value);
-        const payment = $("paymentMethod")?.value;
-
-        if (!customer || !productId || !payment) {
-          throw new Error("Lengkapi semua data transaksi.");
-        }
-
-        if (!Number.isInteger(quantity) || quantity < 1) {
-          throw new Error("Jumlah pembelian minimal 1.");
-        }
-
-        const { data, error } = await db.rpc("create_game_sale", {
-          p_customer_name: customer,
-          p_payment_method: payment,
-          p_product_id: productId,
-          p_quantity: quantity
-        });
-
-        if (error) throw error;
-
-        showMessage(
-          "transactionMessage",
-          "Transaksi berhasil. ID: " + data,
-          true
-        );
-
-        $("transactionForm").reset();
-
-        if ($("quantity")) {
-          $("quantity").value = 1;
-        }
-
-        await refreshAll();
-
-      } catch (error) {
-        console.error("TRANSAKSI ADMIN ERROR:", error);
-
-        showMessage(
-          "transactionMessage",
-          "Transaksi gagal: " + error.message
-        );
-
-      } finally {
-        if (button) {
-          button.disabled = false;
-          button.textContent = "Simpan Transaksi";
-        }
-      }
-    });
-  }
-
-  // ==================================================
-  // 15. TOKO ONLINE PELANGGAN
-  // ==================================================
-
-  async function loadStoreProducts() {
-    const { data, error } = await db
-      .from("products")
-      .select("*");
-
-    if (error) {
-      console.error("STORE ERROR:", error);
-      showMessage("storeMessage", "Gagal memuat toko: " + error.message);
-      return;
-    }
-
-    products = data || [];
-
-    renderStoreProducts();
-    updateCart();
-  }
-
-  function renderStoreProducts() {
-    const grid = $("storeProductGrid");
-    if (!grid) return;
-
-    let filtered = [...products];
-
-    const keyword = $("storeSearch")?.value.toLowerCase().trim();
-
-    if (keyword) {
-      filtered = filtered.filter((product) =>
-        getProductName(product).toLowerCase().includes(keyword)
-      );
-    }
-
-    if (activeCategory !== "Semua") {
-      filtered = filtered.filter((product) =>
-        String(product.category || "").toLowerCase() ===
-        activeCategory.toLowerCase()
-      );
-    }
-
-    if ($("storeProductCount")) {
-      $("storeProductCount").textContent = filtered.length + " Produk";
-    }
-
-    if (filtered.length === 0) {
-      grid.innerHTML = "<p>Produk tidak ditemukan.</p>";
-      return;
-    }
-
-    grid.innerHTML = filtered.map((product) => {
-      const image = getProductImage(product);
-      const stock = Number(product.stock || 0);
-
-      return `
-        <div class="store-product-card">
-          <img
-            src="${image ? escapeHTML(image) : ""}"
-            alt="${escapeHTML(getProductName(product))}"
-            onerror="this.style.display='none'"
-          >
-
-          <h3>${escapeHTML(getProductName(product))}</h3>
-          <p>${escapeHTML(product.category || "")}</p>
-          <strong>${rupiah(product.price)}</strong>
-          <p>Stok: ${stock}</p>
-
-          <button
-            type="button"
-            class="add-to-cart"
-            data-id="${escapeHTML(product.id)}"
-            ${stock <= 0 ? "disabled" : ""}
-          >
-            ${stock <= 0 ? "Stok Habis" : "Tambah ke Keranjang"}
-          </button>
-        </div>
-      `;
-    }).join("");
-
-    grid.querySelectorAll(".add-to-cart").forEach((button) => {
-      button.addEventListener("click", () => {
-        addToCart(button.dataset.id);
-      });
-    });
-  }
-
-  if ($("storeSearch")) {
-    $("storeSearch").addEventListener("input", renderStoreProducts);
-  }
-
-  if ($("storeSearchButton")) {
-    $("storeSearchButton").addEventListener("click", renderStoreProducts);
-  }
-
-  document.querySelectorAll("[data-category]").forEach((button) => {
-    button.addEventListener("click", () => {
-      activeCategory = button.dataset.category || "Semua";
-      renderStoreProducts();
-    });
   });
 
-  // ==================================================
-  // 16. KERANJANG
-  // ==================================================
+  // =====================================
+  // PULIHKAN SESSION LOGIN
+  // =====================================
 
-  function addToCart(productId) {
-    const product = products.find((item) => item.id === productId);
+  async function initializeApp() {
+    try {
+      const { data, error } = await db.auth.getSession();
 
-    if (!product) {
-      alert("Produk tidak ditemukan.");
-      return;
-    }
+      if (error) throw error;
 
-    const stock = Number(product.stock || 0);
-
-    const existing = cart.find((item) => item.productId === productId);
-    const currentQuantity = existing ? existing.quantity : 0;
-
-    if (currentQuantity + 1 > stock) {
-      alert("Jumlah melebihi stok produk.");
-      return;
-    }
-
-    if (existing) {
-      existing.quantity += 1;
-    } else {
-      cart.push({
-        productId: product.id,
-        quantity: 1
-      });
-    }
-
-    updateCart();
-    showMessage("storeMessage", "Produk ditambahkan ke keranjang.", true);
-  }
-
-  function updateCart() {
-    const cartItems = $("cartItems");
-    const totalElement = $("cartTotal");
-
-    let total = 0;
-    let count = 0;
-
-    const cartHTML = cart.map((item) => {
-      const product = products.find((p) => p.id === item.productId);
-
-      if (!product) return "";
-
-      const subtotal = Number(product.price || 0) * item.quantity;
-
-      total += subtotal;
-      count += item.quantity;
-
-      return `
-        <div class="cart-item">
-          <div>
-            <strong>${escapeHTML(getProductName(product))}</strong>
-            <p>${rupiah(product.price)} x ${item.quantity}</p>
-            <p>Subtotal: ${rupiah(subtotal)}</p>
-          </div>
-
-          <div>
-            <button type="button" class="cart-minus"
-              data-id="${escapeHTML(product.id)}">-</button>
-
-            <button type="button" class="cart-plus"
-              data-id="${escapeHTML(product.id)}">+</button>
-
-            <button type="button" class="cart-remove"
-              data-id="${escapeHTML(product.id)}">Hapus</button>
-          </div>
-        </div>
-      `;
-    }).join("");
-
-    if (cartItems) {
-      cartItems.innerHTML = cartHTML || "<p>Keranjang masih kosong.</p>";
-    }
-
-    if (totalElement) {
-      totalElement.textContent = rupiah(total);
-    }
-
-    if ($("cartCount")) {
-      $("cartCount").textContent = count;
-    }
-
-    if (cartItems) {
-      cartItems.querySelectorAll(".cart-minus").forEach((button) => {
-        button.addEventListener("click", () => changeCart(button.dataset.id, -1));
-      });
-
-      cartItems.querySelectorAll(".cart-plus").forEach((button) => {
-        button.addEventListener("click", () => changeCart(button.dataset.id, 1));
-      });
-
-      cartItems.querySelectorAll(".cart-remove").forEach((button) => {
-        button.addEventListener("click", () => removeFromCart(button.dataset.id));
-      });
-    }
-  }
-
-  function changeCart(productId, amount) {
-    const item = cart.find((entry) => entry.productId === productId);
-    const product = products.find((entry) => entry.id === productId);
-
-    if (!item || !product) return;
-
-    const nextQuantity = item.quantity + amount;
-
-    if (nextQuantity <= 0) {
-      removeFromCart(productId);
-      return;
-    }
-
-    if (nextQuantity > Number(product.stock || 0)) {
-      alert("Jumlah melebihi stok yang tersedia.");
-      return;
-    }
-
-    item.quantity = nextQuantity;
-    updateCart();
-  }
-
-  function removeFromCart(productId) {
-    cart = cart.filter((item) => item.productId !== productId);
-    updateCart();
-  }
-
-  if ($("cartToggle")) {
-    $("cartToggle").addEventListener("click", () => {
-      if ($("cartPanel")) {
-        $("cartPanel").classList.toggle("active");
-      }
-    });
-  }
-
-  if ($("cartClose")) {
-    $("cartClose").addEventListener("click", () => {
-      if ($("cartPanel")) {
-        $("cartPanel").classList.remove("active");
-      }
-    });
-  }
-
-  // ==================================================
-  // 17. CHECKOUT PELANGGAN - UUID
-  // ==================================================
-
-  if ($("checkoutButton")) {
-    $("checkoutButton").addEventListener("click", async () => {
-      if (!currentUser) {
-        showMessage("checkoutMessage", "Silakan login terlebih dahulu.");
-        return;
-      }
-
-      if (cart.length === 0) {
-        showMessage("checkoutMessage", "Keranjang masih kosong.");
-        return;
-      }
-
-      const payment = $("cartPayment")?.value;
-
-      if (!payment) {
-        showMessage("checkoutMessage", "Pilih metode pembayaran.");
-        return;
-      }
-
-      const button = $("checkoutButton");
-
-      try {
-        button.disabled = true;
-        button.textContent = "Memproses Pesanan...";
-
-        for (const item of [...cart]) {
-          const { data, error } = await db.rpc("create_game_sale", {
-            p_customer_name: currentUser.email,
-            p_payment_method: payment,
-            p_product_id: item.productId,
-            p_quantity: item.quantity
-          });
-
-          if (error) throw error;
-
-          console.log("Pesanan berhasil. ID:", data);
-        }
-
-        cart = [];
-
-        showMessage(
-          "checkoutMessage",
-          "Pesanan berhasil dibuat. Terima kasih sudah berbelanja!",
-          true
-        );
-
-        await loadStoreProducts();
-
-      } catch (error) {
-        console.error("CHECKOUT ERROR:", error);
-
-        showMessage(
-          "checkoutMessage",
-          "Pesanan gagal: " + error.message
-        );
-
-      } finally {
-        button.disabled = false;
-        button.textContent = "Buat Pesanan";
-      }
-    });
-  }
-
-  // ==================================================
-  // 18. RIWAYAT TRANSAKSI
-  // ==================================================
-
-  async function loadHistory() {
-    const { data, error } = await db
-      .from("transactions")
-      .select("*");
-
-    if (error) {
-      console.error("HISTORY ERROR:", error);
-      showMessage("reportMessage", "Gagal memuat transaksi: " + error.message);
-      return;
-    }
-
-    transactions = (data || []).sort((a, b) => {
-      return new Date(b.created_at || 0) - new Date(a.created_at || 0);
-    });
-
-    renderHistory();
-  }
-
-  function renderHistory() {
-    const table = $("historyTable");
-    if (!table) return;
-
-    if (transactions.length === 0) {
-      table.innerHTML = `
-        <tr>
-          <td colspan="6">Belum ada riwayat transaksi.</td>
-        </tr>
-      `;
-      return;
-    }
-
-    table.innerHTML = transactions.map((transaction) => `
-      <tr>
-        <td>${escapeHTML(transaction.id)}</td>
-        <td>${escapeHTML(transaction.customer_name || "-")}</td>
-        <td>${escapeHTML(transaction.payment_method || "-")}</td>
-        <td>${rupiah(getTransactionTotal(transaction))}</td>
-        <td>${escapeHTML(
-          transaction.created_at
-            ? new Date(transaction.created_at).toLocaleString("id-ID")
-            : "-"
-        )}</td>
-      </tr>
-    `).join("");
-  }
-
-  // ==================================================
-  // 19. DASHBOARD ADMIN
-  // ==================================================
-
-  function updateDashboardNumbers() {
-    const totalStock = products.reduce((sum, product) => {
-      return sum + Number(product.stock || 0);
-    }, 0);
-
-    if ($("totalProducts")) {
-      $("totalProducts").textContent = products.length;
-    }
-
-    if ($("totalStock")) {
-      $("totalStock").textContent = totalStock;
-    }
-
-    if ($("totalTransactions")) {
-      $("totalTransactions").textContent = transactions.length;
-    }
-
-    const totalSales = transactions.reduce((sum, transaction) => {
-      return sum + getTransactionTotal(transaction);
-    }, 0);
-
-    if ($("totalSales")) {
-      $("totalSales").textContent = rupiah(totalSales);
-    }
-  }
-
-  async function refreshDashboard() {
-    updateDashboardNumbers();
-  }
-
-  // ==================================================
-  // 20. LAPORAN PENJUALAN
-  // ==================================================
-
-  async function loadReports() {
-    const { data, error } = await db
-      .from("transactions")
-      .select("*");
-
-    if (error) {
-      console.error("REPORT ERROR:", error);
-      showMessage("reportMessage", "Gagal memuat laporan: " + error.message);
-      return;
-    }
-
-    transactions = (data || []).sort((a, b) => {
-      return new Date(b.created_at || 0) - new Date(a.created_at || 0);
-    });
-
-    const totalIncome = transactions.reduce((sum, transaction) => {
-      return sum + getTransactionTotal(transaction);
-    }, 0);
-
-    if ($("reportCount")) {
-      $("reportCount").textContent = transactions.length;
-    }
-
-    if ($("reportIncome")) {
-      $("reportIncome").textContent = rupiah(totalIncome);
-    }
-
-    const table = $("reportTable");
-
-    if (table) {
-      if (transactions.length === 0) {
-        table.innerHTML = `
-          <tr>
-            <td colspan="5">Belum ada data laporan.</td>
-          </tr>
-        `;
+      if (data.session && data.session.user) {
+        await loadUser(data.session.user);
       } else {
-        table.innerHTML = transactions.map((transaction) => `
-          <tr>
-            <td>${escapeHTML(transaction.id)}</td>
-            <td>${escapeHTML(transaction.customer_name || "-")}</td>
-            <td>${escapeHTML(transaction.payment_method || "-")}</td>
-            <td>${rupiah(getTransactionTotal(transaction))}</td>
-            <td>${escapeHTML(
-              transaction.created_at
-                ? new Date(transaction.created_at).toLocaleString("id-ID")
-                : "-"
-            )}</td>
-          </tr>
-        `).join("");
-      }
-    }
-
-    updateDashboardNumbers();
-  }
-
-  if ($("refreshDashboard")) {
-    $("refreshDashboard").addEventListener("click", refreshAll);
-  }
-
-  if ($("refreshReports")) {
-    $("refreshReports").addEventListener("click", loadReports);
-  }
-
-  // ==================================================
-  // 21. DOWNLOAD LAPORAN CSV
-  // ==================================================
-
-  if ($("downloadReport")) {
-    $("downloadReport").addEventListener("click", async () => {
-      if (transactions.length === 0) {
-        await loadReports();
+        showLogin();
       }
 
-      if (transactions.length === 0) {
-        alert("Belum ada transaksi untuk diunduh.");
-        return;
-      }
+    } catch (error) {
+      console.error("Gagal memeriksa sesi:", error);
 
-      const rows = [
-        ["ID Transaksi", "Pelanggan", "Pembayaran", "Total", "Tanggal"]
-      ];
-
-      transactions.forEach((transaction) => {
-        rows.push([
-          transaction.id,
-          transaction.customer_name || "",
-          transaction.payment_method || "",
-          getTransactionTotal(transaction),
-          transaction.created_at || ""
-        ]);
-      });
-
-      const csv = rows.map((row) =>
-        row.map((value) =>
-          '"' + String(value ?? "").replace(/"/g, '""') + '"'
-        ).join(",")
-      ).join("\n");
-
-      const blob = new Blob(["\uFEFF" + csv], {
-        type: "text/csv;charset=utf-8;"
-      });
-
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-
-      link.href = url;
-      link.download = "laporan-penjualan-gamestore.csv";
-      link.click();
-
-      URL.revokeObjectURL(url);
-    });
-  }
-
-  // ==================================================
-  // 22. CETAK LAPORAN
-  // ==================================================
-
-  if ($("printReport")) {
-    $("printReport").addEventListener("click", () => {
-      window.print();
-    });
-  }
-
-  // ==================================================
-  // 23. REFRESH SEMUA DATA
-  // ==================================================
-
-  async function refreshAll() {
-    await loadProducts();
-    await loadHistory();
-    await loadReports();
-    updateDashboardNumbers();
-  }
-
-  // ==================================================
-  // 24. PERIKSA SESSION LOGIN
-  // ==================================================
-
-  try {
-    const { data, error } = await db.auth.getSession();
-
-    if (error) throw error;
-
-    if (data.session) {
-      await loadUser(data.session.user);
-    } else {
       showLogin();
-    }
 
-  } catch (error) {
-    console.error("SESSION ERROR:", error);
-    showLogin();
-    showMessage(
-      "loginMessage",
-      "Gagal memuat akun: " + error.message
-    );
+      showMessage(
+        "loginMessage",
+        "Gagal membuka aplikasi: " + error.message
+      );
+    }
   }
+
+  initializeApp();
 });
