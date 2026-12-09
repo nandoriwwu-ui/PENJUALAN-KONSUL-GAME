@@ -585,46 +585,72 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  // =====================================
-  // TRANSAKSI ADMIN
-  // =====================================
+ // =====================================
+// TRANSAKSI ADMIN - UUID
+// =====================================
 
-  $("transactionForm").addEventListener("submit", async (event) => {
-    event.preventDefault();
+$("transactionForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
 
-    const customer = $("customerName").value.trim();
-    const productId = $("transactionProduct").value;
-    const quantity = Number($("quantity").value);
-    const payment = $("paymentMethod").value;
+  const customer = $("customerName").value.trim();
+  const productId = $("transactionProduct").value;
+  const quantity = Number($("quantity").value);
+  const payment = $("paymentMethod").value;
 
-    if (
-      !customer ||
-      !productId ||
-      !Number.isInteger(quantity) ||
-      quantity <= 0
-    ) {
-      showMessage(
-        "transactionMessage",
-        "Lengkapi data transaksi dengan benar."
-      );
-      return;
-    }
+  const uuidPattern =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-    const button = $("saveTransactionButton");
-    button.disabled = true;
-    button.textContent = "Menyimpan...";
+  if (
+    !customer ||
+    !uuidPattern.test(productId) ||
+    !Number.isInteger(quantity) ||
+    quantity <= 0
+  ) {
+    showMessage(
+      "transactionMessage",
+      "Data transaksi tidak valid. Periksa produk dan jumlah."
+    );
+    return;
+  }
 
-    try {
-      const { data, error } = await db.rpc(
-        "create_game_sale",
-        {
-          p_customer_name: customer,
-          p_payment_method: payment,
-          p_product_id: productId,
-          p_quantity: quantity
-        }
-      );
+  const button = $("saveTransactionButton");
+  button.disabled = true;
+  button.textContent = "Menyimpan...";
 
+  try {
+    const { data, error } = await db.rpc("create_game_sale", {
+      p_customer_name: customer,
+      p_payment_method: payment,
+      p_product_id: productId,
+      p_quantity: quantity
+    });
+
+    if (error) throw error;
+
+    showMessage(
+      "transactionMessage",
+      "Transaksi berhasil. ID: " + data,
+      true
+    );
+
+    $("transactionForm").reset();
+    $("quantity").value = 1;
+
+    await refreshAll();
+
+  } catch (error) {
+    console.error("Transaksi gagal:", error);
+
+    showMessage(
+      "transactionMessage",
+      "Transaksi gagal: " + error.message
+    );
+
+  } finally {
+    button.disabled = false;
+    button.textContent = "Simpan Transaksi";
+  }
+});
       if (error) throw error;
 
       showMessage(
@@ -922,68 +948,74 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // =====================================
-  // CHECKOUT PELANGGAN
-  // =====================================
+// CHECKOUT PELANGGAN - UUID
+// =====================================
 
-  $("checkoutButton")?.addEventListener("click", async () => {
-    if (!cart.length || !currentUser) return;
+$("checkoutButton")?.addEventListener("click", async () => {
+  if (!cart.length || !currentUser) return;
 
-    const button = $("checkoutButton");
-    button.disabled = true;
-    button.textContent = "Memproses...";
+  const button = $("checkoutButton");
+  button.disabled = true;
+  button.textContent = "Memproses...";
+
+  showMessage(
+    "checkoutMessage",
+    "Sedang menyimpan pesanan..."
+  );
+
+  const customerName =
+    currentUser.user_metadata?.full_name ||
+    currentUser.email?.split("@")[0] ||
+    "Pelanggan";
+
+  const payment = $("cartPayment").value;
+
+  const uuidPattern =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  try {
+    for (const item of cart) {
+      if (!uuidPattern.test(String(item.id))) {
+        throw new Error(
+          "ID produk tidak valid: " + item.name
+        );
+      }
+
+      const { error } = await db.rpc("create_game_sale", {
+        p_customer_name: customerName,
+        p_payment_method: payment,
+        p_product_id: String(item.id),
+        p_quantity: Number(item.quantity)
+      });
+
+      if (error) throw error;
+    }
+
+    cart = [];
+    renderCart();
+
+    await loadProducts();
+    renderStoreProducts();
 
     showMessage(
       "checkoutMessage",
-      "Sedang menyimpan pesanan..."
+      "Pesanan berhasil dibuat. Terima kasih sudah berbelanja!",
+      true
     );
 
-    const customerName =
-      currentUser.user_metadata?.full_name ||
-      currentUser.email?.split("@")[0] ||
-      "Pelanggan";
+  } catch (error) {
+    console.error("Checkout gagal:", error);
 
-    const payment = $("cartPayment").value;
+    showMessage(
+      "checkoutMessage",
+      "Pesanan gagal: " + error.message
+    );
 
-    try {
-      for (const item of cart) {
-        const { error } = await db.rpc(
-          "create_game_sale",
-          {
-            p_customer_name: customerName,
-            p_payment_method: payment,
-            p_product_id: String(item.id),
-            p_quantity: item.quantity
-          }
-        );
-
-        if (error) throw error;
-      }
-
-      cart = [];
-      renderCart();
-
-      await loadProducts();
-      renderStoreProducts();
-
-      showMessage(
-        "checkoutMessage",
-        "Pesanan berhasil dibuat. Terima kasih sudah berbelanja!",
-        true
-      );
-
-    } catch (error) {
-      console.error("Checkout gagal:", error);
-
-      showMessage(
-        "checkoutMessage",
-        "Pesanan gagal: " + error.message
-      );
-
-    } finally {
-      button.disabled = cart.length === 0;
-      button.textContent = "Buat Pesanan";
-    }
-  });
+  } finally {
+    button.disabled = cart.length === 0;
+    button.textContent = "Buat Pesanan";
+  }
+});
 
   // =====================================
   // RIWAYAT TRANSAKSI
