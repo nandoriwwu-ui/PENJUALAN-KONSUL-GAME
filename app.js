@@ -1006,6 +1006,8 @@ document.addEventListener("DOMContentLoaded", () => {
     if (error) throw error;
 
     const table = $("historyTable");
+    if (!table) return;
+
     table.innerHTML = "";
 
     (data || []).forEach((transaction) => {
@@ -1030,27 +1032,109 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // =====================================
-  // LAPORAN PENJUALAN
+  // LAPORAN PENJUALAN - 80 TRANSAKSI
   // =====================================
 
   async function loadReports() {
     if (currentRole !== "admin") return;
 
-    const { data, error } = await db
-      .from("transactions")
-      .select("total");
+    const table = $("reportTable");
+    const message = $("reportMessage");
 
-    if (error) throw error;
+    if (!table) {
+      console.error("Elemen reportTable tidak ditemukan.");
+      return;
+    }
 
-    const rows = data || [];
+    table.innerHTML = "";
 
-    const income = rows.reduce(
-      (sum, item) => sum + Number(item.total || 0),
-      0
-    );
+    if (message) {
+      message.textContent = "Memuat laporan penjualan...";
+      message.style.color = "#555";
+    }
 
-    $("reportCount").textContent = rows.length;
-    $("reportIncome").textContent = rupiah(income);
+    try {
+      const { data, error } = await db
+        .from("transactions")
+        .select(
+          "id, customer_name, payment_method, total, created_at"
+        )
+        .order("created_at", { ascending: false })
+        .limit(80);
+
+      if (error) throw error;
+
+      const rows = data || [];
+
+      const income = rows.reduce(
+        (sum, item) => sum + Number(item.total || 0),
+        0
+      );
+
+      if ($("reportCount")) {
+        $("reportCount").textContent = rows.length;
+      }
+
+      if ($("reportIncome")) {
+        $("reportIncome").textContent = rupiah(income);
+      }
+
+      if (rows.length === 0) {
+        table.innerHTML = `
+          <tr>
+            <td colspan="5" style="text-align:center;">
+              Belum ada transaksi penjualan.
+            </td>
+          </tr>
+        `;
+
+        if (message) {
+          message.textContent =
+            "Belum ada data transaksi di database.";
+        }
+
+        return;
+      }
+
+      rows.forEach((transaction) => {
+        const row = document.createElement("tr");
+
+        const values = [
+          transaction.id,
+          transaction.customer_name || "-",
+          transaction.payment_method || "-",
+          rupiah(transaction.total),
+          transaction.created_at
+            ? new Date(transaction.created_at).toLocaleString("id-ID")
+            : "-"
+        ];
+
+        values.forEach((value) => {
+          const cell = document.createElement("td");
+          cell.textContent = value;
+          row.appendChild(cell);
+        });
+
+        table.appendChild(row);
+      });
+
+      if (message) {
+        message.textContent =
+          `Berhasil memuat ${rows.length} transaksi terbaru.`;
+        message.style.color = "#16803c";
+      }
+
+    } catch (error) {
+      console.error("Gagal memuat laporan:", error);
+
+      if (message) {
+        message.textContent =
+          "Gagal memuat laporan: " + error.message;
+        message.style.color = "#b42318";
+      }
+
+      throw error;
+    }
   }
 
   // =====================================
@@ -1087,8 +1171,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
     $("totalSales").textContent = rupiah(totalSales);
 
-    $("reportCount").textContent = rows.length;
-    $("reportIncome").textContent = rupiah(totalSales);
+    if ($("reportCount")) {
+      $("reportCount").textContent = rows.length;
+    }
+
+    if ($("reportIncome")) {
+      $("reportIncome").textContent = rupiah(totalSales);
+    }
   }
 
   $("refreshDashboard").addEventListener("click", async () => {
@@ -1100,13 +1189,120 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  $("refreshReports").addEventListener("click", async () => {
+  $("refreshReports")?.addEventListener("click", async () => {
     try {
       await loadReports();
-      alert("Laporan berhasil diperbarui.");
     } catch (error) {
       alert("Gagal memuat laporan: " + error.message);
     }
+  });
+
+  // =====================================
+  // DOWNLOAD LAPORAN CSV
+  // =====================================
+
+  $("downloadReport")?.addEventListener("click", () => {
+    const table = $("reportPrintArea");
+
+    if (!table || !$("reportTable")?.children.length) {
+      alert("Belum ada laporan untuk diunduh.");
+      return;
+    }
+
+    const rows = Array.from(table.querySelectorAll("tr"));
+
+    const csv = rows.map((row) => {
+      return Array.from(row.querySelectorAll("th, td"))
+        .map((cell) => {
+          const value = cell.innerText.replace(/"/g, '""');
+          return `"${value}"`;
+        })
+        .join(",");
+    }).join("\n");
+
+    const blob = new Blob(
+      ["\uFEFF" + csv],
+      { type: "text/csv;charset=utf-8;" }
+    );
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "Laporan_Penjualan_GameStore.csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    URL.revokeObjectURL(url);
+  });
+
+  // =====================================
+  // CETAK / SIMPAN LAPORAN PDF
+  // =====================================
+
+  $("printReport")?.addEventListener("click", () => {
+    const report = $("reportPrintArea");
+
+    if (!report || !$("reportTable")?.children.length) {
+      alert("Belum ada laporan untuk dicetak.");
+      return;
+    }
+
+    const printWindow = window.open("", "_blank");
+
+    if (!printWindow) {
+      alert("Izinkan pop-up browser untuk mencetak laporan.");
+      return;
+    }
+
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html lang="id">
+      <head>
+        <meta charset="UTF-8">
+        <title>Laporan Penjualan GameStore</title>
+        <style>
+          body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+          }
+
+          h2 {
+            text-align: center;
+          }
+
+          table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+          }
+
+          th, td {
+            border: 1px solid #ccc;
+            padding: 8px;
+            text-align: left;
+            font-size: 12px;
+          }
+
+          th {
+            background: #eee;
+          }
+        </style>
+      </head>
+      <body>
+        <h2>Laporan Penjualan GameStore</h2>
+        ${report.outerHTML}
+      </body>
+      </html>
+    `);
+
+    printWindow.document.close();
+
+    printWindow.onload = () => {
+      printWindow.focus();
+      printWindow.print();
+    };
   });
 
   // =====================================
